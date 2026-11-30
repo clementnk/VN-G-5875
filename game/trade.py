@@ -29,9 +29,6 @@ def cfg(state) -> dict:
     return state.data.economy["squads"]
 
 
-FOOD_EATERS = ("human",)
-
-
 def _eaters(state, sq) -> list:
     return [m for m in sq.alive() if "human" in state.data.enemies[m.kind]["tags"]]
 

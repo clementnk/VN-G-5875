@@ -9,7 +9,6 @@ với toàn bộ chiều sâu **RPG & quản lý theo lượt** của bản gố
 - **Giao tranh & quản lý:** mọi hệ thống gốc được giữ nguyên 100% — luật xúc xắc Year Zero Engine, 80 vết thương trên 6 bộ phận,
   61 vùng từ Lai Châu tới Cà Mau, lịch sử thật 1858–1975 đổi được nếu đủ ảnh hưởng, A-Life, kinh tế vĩ mô, kinh doanh & người làm thuê,
   đồng đội, tố giác tội phạm, phân tích dấu vết, gia đình nhiều thế hệ và nối dõi.
-- Kế hoạch và tiến độ: [`KE_HOACH_CODE.md`](KE_HOACH_CODE.md).
 
 ## Cài đặt
 
@@ -115,7 +114,7 @@ Phần **DỮ LIỆU VÁN** ở cuối file thì đừng sửa.
 powershell -ExecutionPolicy Bypass -File build_exe.ps1
 ```
 
-Ra một file `dist\WastelandASCII.exe`, chép đi đâu cũng chạy, không cần cài Python. Nhấp đúp là mở cửa sổ game.
+Ra một file `dist\VN-G-5875.exe`, chép đi đâu cũng chạy, không cần cài Python. Nhấp đúp là mở cửa sổ game.
 Ván lưu `current.sav`, thư mục `morgue` (bia mộ) và `crashlogs` (nhật ký lỗi nếu game văng) nằm ngay cạnh file exe.
 Cửa sổ nên từ 1100×680 trở lên (kéo giãn được).
 
@@ -128,7 +127,7 @@ Cửa sổ nên từ 1100×680 trở lên (kéo giãn được).
 | `game/gear.py` | Vũ khí, giáp: hỏng theo bậc, sửa bằng Tech (Phần 3) |
 | `game/combat.py` | Chiến đấu: tầm, tấn công, phòng thủ, bộ phận, kết liễu, trận 1v1 có AI (Phần 4) |
 | `game/sim.py` | Mô phỏng nhiều trận để cân bằng: `python -m game.sim [số_trận] [seed]` |
-| `game/play.py`, `game/ui/` | Cửa sổ game (pygame): khung kiểu game quản lý (`app.py`, `panels.py`), các khối giao diện (`widgets.py`), màn Khu vực (`hub.py`), Nhân vật / Túi đồ / Chế tạo / Sức khỏe (`sheets.py`), Gia đình / Kinh doanh / Định cư / Đồng đội (`life.py`), Nhiệm vụ / Tin tức / Bản đồ / Hệ thống (`screens_world.py`), cửa sổ nổi (`modals.py`), tạo nhân vật (`start.py`) |
+| `game/play.py`, `game/ui/`, `assets/pixel/` | Cửa sổ game (pygame): cảnh pixel đi ngang kiểu Kingdom Two Crowns (`pixel_world.py`, `pixel_sprites.py`, `assets/pixel/`), khung quản lý (`app.py`, `panels.py`, `widgets.py`), màn Khu vực (`hub.py`), Nhân vật / Túi đồ / Chế tạo / Sức khỏe (`sheets.py`), Gia đình / Kinh doanh / Định cư / Đồng đội (`life.py`), Nhiệm vụ / Tin tức / Bản đồ / Hệ thống (`screens_world.py`), cửa sổ nổi (`modals.py`), tạo nhân vật (`start.py`) |
 | `game/areas.py`, `data/areas.json` | Khu vực trong vùng: chia bản đồ thành 3×3 khu, đi lại bằng một cú bấm, phục kích dọc đường, giao tranh |
 | `game/events.py` | Sự kiện ngẫu nhiên mỗi ngày (hai cơ hội mỗi ngày), lựa chọn, tung kỹ năng, kết quả |
 | `game/world_map.py` | Bản đồ lưới: ô, đường ngắm, tầm nhìn, tìm đường (Phần 5) |

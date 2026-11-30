@@ -139,11 +139,6 @@ def save_game(state, path: Path | None = None) -> Path:
     return path
 
 
-def _split(path: Path) -> tuple[dict, bytes]:
-    header, body, _ = _parse(path)
-    return header, body
-
-
 def _parse(path: Path) -> tuple[dict, bytes, dict | str | None]:
     """(tóm tắt, pickle nén, mục NHÂN VẬT). Mục NHÂN VẬT là dict, hoặc chuỗi báo lỗi nếu
     người chơi sửa làm hỏng JSON, hoặc None (file phiên bản 4 không có mục này)."""

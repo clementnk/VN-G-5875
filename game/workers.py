@@ -419,11 +419,6 @@ def crew_capacity(state, b) -> int:
 
 # --- tuyến hàng: người áp tải là người làm thuê thật --------------------------------------------------------
 
-def send_crew(state, b) -> list[Worker]:
-    crew = working(state, b, "crew")
-    return crew
-
-
 def start_trip(state, crew: list[Worker], squad_id: str) -> None:
     for w in crew:
         w.trip = squad_id
