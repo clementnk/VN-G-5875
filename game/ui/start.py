@@ -1,7 +1,7 @@
 """Mở đầu: chơi tiếp ván đang lưu, hoặc tạo thế giới và nhân vật mới (bấm chuột qua từng bước).
 
-Các bước: (chơi tiếp?) → sinh lịch sử, chọn vùng bắt đầu → Hardcore? → tuổi → giới tính →
-xuất thân (mẫu có sẵn, chọn nghề có thật, hoặc ngẫu nhiên) → tên → vào game.
+Các bước: (chơi tiếp?) → chọn vùng bắt đầu → Hardcore? → tuổi → giới tính →
+chọn chỉ số (Stats) → đặt tên → vào game.
 """
 
 from __future__ import annotations
@@ -32,20 +32,58 @@ class Flow:
         from game import aging
         self.age = aging.clamp_age(self.data, None)
         self.sex = "male"
-        self.background = None
-        self.occ = None
-        self.origin = None
+        self.attrs: dict[str, int] = {}
         self.rng = random.Random(random.SystemRandom().randrange(10 ** 9))
         self.step = "continue" if self.info else "world"
+        self._init_stats()
+
+    def _init_stats(self) -> None:
+        """Khởi tạo bộ chỉ số cân bằng hợp lệ theo tuổi hiện tại."""
+        from game import aging
+        cc = aging.creation_rules(self.data, self.age)
+        attrs_order = list(self.data.rules["attributes"])
+        lo = self.data.rules["character_creation"]["attribute_min"]
+        caps = cc["caps"]
+        total = cc["attribute_total"]
+        vals = {a: lo for a in attrs_order}
+        rem = max(0, total - sum(vals.values()))
+        idx = 0
+        while rem > 0 and idx < 200:
+            a = attrs_order[idx % len(attrs_order)]
+            if vals[a] < caps[a]:
+                vals[a] += 1
+                rem -= 1
+            idx += 1
+        self.attrs = vals
+
+    def _clamp_stats_to_age(self) -> None:
+        from game import aging
+        cc = aging.creation_rules(self.data, self.age)
+        lo = self.data.rules["character_creation"]["attribute_min"]
+        caps = cc["caps"]
+        total = cc["attribute_total"]
+        if not self.attrs:
+            self._init_stats()
+            return
+        for a in list(self.attrs):
+            self.attrs[a] = max(lo, min(caps[a], self.attrs[a]))
+        # Cân chỉnh lại nếu vượt tổng điểm của độ tuổi mới
+        while sum(self.attrs.values()) > total:
+            hi_a = max(self.attrs, key=lambda k: self.attrs[k])
+            if self.attrs[hi_a] <= lo:
+                break
+            self.attrs[hi_a] -= 1
 
     # --- điều hướng ---------------------------------------------------------------------
 
     def go(self, step: str) -> None:
+        if step == "stats":
+            self._clamp_stats_to_age()
         self.step = step
         self.app.set_focus("name" if step == "name" else "")
 
-    BACK = {"world": "continue", "hardcore": "world", "age": "hardcore", "sex": "age", "background": "sex",
-            "occupation": "background", "origin": "background", "name": "background"}
+    BACK = {"world": "continue", "hardcore": "world", "age": "hardcore", "sex": "age",
+            "stats": "sex", "name": "stats"}
 
     def back(self) -> None:
         prev = self.BACK.get(self.step)
@@ -184,94 +222,77 @@ class Flow:
 
         def pick(sx):
             self.sex = sx
-            self.go("background")
+            self.go("stats")
         pg.add(Cards([Card(label(self.data, sx), [], (lambda sx=sx: pick(sx)), selected=sx == self.sex) for sx in SEXES],
                      cols=2, min_h=60))
-        pg.add(P("Xã hội năm 1858 đối xử với nam và nữ rất khác: có nghề chỉ đàn ông làm (lính, lý trưởng, thầy đồ), có nghề "
-                 "chỉ đàn bà làm (bà mụ); kẻ cướp có thể coi thường phụ nữ mà sơ hở, người đi đường dè chừng đàn ông lạ.",
-                 "muted"))
+        pg.add(P("Chọn xong sẽ tới bước phân bổ chỉ số (Stats) và đặt tên nhân vật.", "muted"))
         pg.add(Buttons([Btn("← Quay lại", self.back)]))
         return pg
 
-    def _background(self) -> Page:
-        from game.origins import adapt_background
+    def _stats(self) -> Page:
+        from game import aging
         from game.progression import ATTR_SHORT
         d = self.data
-        pg = Page("Xuất thân", subtitle="Năm 1858, trước khi tiếng súng Tây vang lên, bạn sống bằng nghề gì?")
-        pg.add(Buttons([Btn("Chọn trong các nghề có thật ở nơi bạn sống", lambda: self.go("occupation"), kind="primary"),
-                        Btn("Ngẫu nhiên hoàn toàn", self._random_origin), Btn("← Quay lại", self.back)]))
-        pg.add(H("Mẫu có sẵn"))
-        for b0 in d.backgrounds.values():
-            b = adapt_background(d, b0, self.age, self.sex)
-            stats = " ".join(f"{ATTR_SHORT[a]} {v}" for a, v in b["attributes"].items())
-            skills = ", ".join(f"{d.skills[k]['name']} {v}" for k, v in b["skills"].items())
-            gear = f"{d.weapons[b['weapon']]['name']}, {d.armor[b['armor']]['name']}"
+        cc = aging.creation_rules(d, self.age)
+        lo = d.rules["character_creation"]["attribute_min"]
+        caps = cc["caps"]
+        total = cc["attribute_total"]
+        used = sum(self.attrs.values())
+        rem = total - used
+        hp = self.attrs.get("strength", 2) + self.attrs.get("agility", 2)
+        res = self.attrs.get("wits", 2) + self.attrs.get("empathy", 2)
+        pg = Page(
+            "Phân bổ chỉ số nhân vật",
+            subtitle=f"Điểm còn lại: {rem}/{total} · Máu tối đa: {hp} · Resolve: {res} · Phân bổ hết điểm rồi đặt tên để vào game.",
+        )
+        descs = {
+            "strength": "Sức mạnh — tăng máu tối đa và sát thương đòn công kích [Q].",
+            "agility": "Nhanh nhẹn — tăng máu tối đa, né tránh và tốc độ đánh.",
+            "wits": "Trí tuệ — tăng Resolve, khả năng quan sát và hiệu quả kỹ năng.",
+            "empathy": "Đồng cảm — tăng Resolve, sức mạnh hồi máu đồng đội [W] và thuyết phục.",
+        }
 
-            def pick(b=b):
-                b["person"] = "Bạn"
-                self.background = b
-                self.app.values["name"] = ""
-                self.go("name")
-            pg.add(Row(b["name"], [(b["description"], "text"), (f"{stats} · {skills} · {gear}", "muted")],
-                       [Btn("Chọn", pick)]))
-        return pg
+        def adjust(attr: str, delta: int) -> None:
+            cur = self.attrs[attr]
+            nxt = cur + delta
+            if delta > 0 and rem > 0 and nxt <= caps[attr]:
+                self.attrs[attr] = nxt
+            elif delta < 0 and nxt >= lo:
+                self.attrs[attr] = nxt
 
-    def _random_origin(self) -> None:
-        self.occ = None
-        self._make_origin()
-        self.go("origin")
+        def randomize() -> None:
+            attrs_order = list(d.rules["attributes"])
+            vals = {a: lo for a in attrs_order}
+            left = max(0, total - sum(vals.values()))
+            while left > 0:
+                choices = [a for a in attrs_order if vals[a] < caps[a]]
+                if not choices:
+                    break
+                vals[self.rng.choice(choices)] += 1
+                left -= 1
+            self.attrs = vals
 
-    def _make_origin(self) -> None:
-        from game.origins import build, generate_origin
-        part = self.data.regions[self.region].get("part", "nam")
-        if self.occ:
-            self.origin = build(self.data, self.occ, self.rng, self.sex, self.age)
-        else:
-            self.origin = generate_origin(self.data, self.rng, self.sex, self.age, 1858, part)
-
-    def _occupation(self) -> Page:
-        from game.origins import eligible
-        d = self.data
-        part = d.regions[self.region].get("part", "nam")
-        occs = eligible(d, 1858, part, self.sex, self.age) or eligible(d, 1858, part, self.sex)
-        where = dict(PARTS).get(part, "nơi bạn sống")
-        pg = Page("Nghề nghiệp", subtitle=f"Các nghề có ở {where.lower()} vào lúc này, hợp tuổi và giới tính của bạn.")
-        pg.add(Buttons([Btn("← Quay lại", self.back)]))
-
-        def pick(o):
-            self.occ = o
-            self._make_origin()
-            self.go("origin")
-        for o in occs:
-            pg.add(Row(o["name"], [(o["description"], "muted")], [Btn("Xem", (lambda o=o: pick(o)))]))
-        return pg
-
-    def _origin(self) -> Page:
-        from game.progression import ATTR_SHORT
-        from game.sex import label as sex_label
-        d, o = self.data, self.origin
-        stats = "  ".join(f"{ATTR_SHORT[a]} {v}" for a, v in o["attributes"].items())
-        skills = ", ".join(f"{d.skills[k]['name']} {v}" for k, v in sorted(o["skills"].items(), key=lambda kv: -kv[1]))
-        items = ", ".join(d.items[i]["name"] + (f" ×{n}" if n > 1 else "") for i, n in o["items"].items())
-        gear = (f"{d.weapons[o['weapon']]['name']}, {d.armor[o['armor']]['name']}" + (f", {items}" if items else "")
-                + (f", {o['scrap']} quan tiền" if o["scrap"] else ""))
-        age = f" · {o['age']} tuổi" if o.get("age") else ""
-        pg = Page(o["person"], subtitle=f"{sex_label(d, o.get('sex', ''))}{age} · {o['name']}")
-        pg.add(P(o["description"]), KV([("Chỉ số", stats), ("Kỹ năng", skills), ("Mang theo", gear)]),
-               P("Bước sau vẫn đổi tên được.", "muted"))
-
-        def choose():
-            self.background = o
-            self.app.values["name"] = ""
-            self.go("name")
-
-        def again():
-            self._make_origin()
-        pg.add(Buttons([Btn("Chọn nhân vật này", choose, kind="primary"), Btn("Chia lại", again), Btn("← Quay lại", self.back)]))
+        for a in d.rules["attributes"]:
+            val = self.attrs[a]
+            cap = caps[a]
+            pg.add(Row(
+                f"{ATTR_SHORT[a]} ({val}/{cap})",
+                [(descs.get(a, ""), "muted")],
+                [
+                    Btn("−", (lambda a=a: adjust(a, -1)), val > lo),
+                    Btn("+", (lambda a=a: adjust(a, 1)), rem > 0 and val < cap, kind="primary" if rem > 0 and val < cap else ""),
+                ],
+            ))
+        pg.add(Gap(6))
+        pg.add(Buttons([
+            Btn("Ngẫu nhiên", randomize),
+            Btn("Tiếp ▸", lambda: self.go("name"), rem == 0, "Cần phân bổ hết điểm" if rem > 0 else "", kind="primary"),
+            Btn("← Quay lại", self.back),
+        ]))
         return pg
 
     def _name(self) -> Page:
-        default = (self.background or {}).get("person", "Bạn")
+        default = "Lữ khách"
         pg = Page("Tên bạn là gì?", subtitle=f"Để trống thì dùng tên {default}.")
         pg.add(Input("name", self.app.values, default, lambda: self.app.set_focus("name"),
                      self.app.focus == "name"))
@@ -279,10 +300,43 @@ class Flow:
         return pg
 
     def finish(self) -> None:
+        from game import aging
         from game.world import GameState
-        name = self.app.values.get("name", "").strip() or (self.background or {}).get("person", "Bạn")
+        self._clamp_stats_to_age()
+        cc = aging.creation_rules(self.data, self.age)
+        skill_cap = self.data.rules["character_creation"]["skill_max_at_creation"]
+        # Tự động phân bổ điểm kỹ năng theo các chỉ số người chơi đã chọn (không cần chọn nghề!)
+        ranked_skills = sorted(
+            self.data.skills.items(),
+            key=lambda kv: (-self.attrs.get(kv[1]["attribute"], 0), kv[0]),
+        )
+        skills: dict[str, int] = {}
+        rem_sk = cc["skill_points"]
+        idx = 0
+        while rem_sk > 0 and ranked_skills and idx < 200:
+            sid, _ = ranked_skills[idx % len(ranked_skills)]
+            cur = skills.get(sid, 0)
+            if cur < skill_cap:
+                skills[sid] = cur + 1
+                rem_sk -= 1
+            idx += 1
+        name = self.app.values.get("name", "").strip() or "Lữ khách"
+        custom_bg = {
+            "id": "custom",
+            "name": "Lữ khách",
+            "description": "",
+            "attributes": dict(self.attrs),
+            "skills": skills,
+            "weapon": "dao_gam",
+            "armor": "ao_vai",
+            "items": {},
+            "scrap": 40,
+            "reputation": 0,
+            "age": self.age,
+            "sex": self.sex,
+        }
         history = self.builder.finish(self.region) if self.builder else None
-        state = GameState.new_world(self.data, self.seed, years=self.data.history["min_years"], background=self.background,
+        state = GameState.new_world(self.data, self.seed, years=self.data.history["min_years"], background=custom_bg,
                                     name=name, start_region=self.region, history=history, hardcore=self.hardcore,
                                     sex=self.sex)
         self.app.begin(state)

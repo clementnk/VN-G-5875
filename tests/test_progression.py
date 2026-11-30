@@ -234,16 +234,16 @@ def test_night_owl_extends_sight_only_when_dark():
 
 
 def test_loot_bonus_raises_corpse_drop_rate():
-    def drops(rank):
-        seen = Counter()
+    def total_scrap(rank):
+        tot = 0
         for seed in range(150):
             s = state(["@c" + "." * 30 + "#r"], {"c": "feral_hound", "r": "glow_rat"})
             if rank:
                 s.player.character.talents["tay_mo"] = rank
             s.world_rng = random.Random(seed)
-            seen.update(sp.id for sp in s.corpse_loot(s.enemies[0]).items)
-        return seen["rang_nanh"]
-    assert drops(2) > drops(0)
+            tot += s.corpse_loot(s.enemies[0]).scrap
+        return tot
+    assert total_scrap(2) > total_scrap(0)
 
 
 # --- trong game -------------------------------------------------------------------------------------

@@ -31,7 +31,7 @@ def test_every_kingdom_drawer_and_tab_draws(tmp_path):
         a.go(key)
         a.frame()
         assert "×" in a.labels()
-    for tab in ("inv", "health", "char", "craft"):
+    for tab in ("inv", "health", "char"):
         a.go("bag", tab=tab)
         a.frame()
     for tab in ("team", "settle", "family"):
@@ -213,8 +213,8 @@ def test_new_game_flow(tmp_path):
     assert a.click_label("Không Hardcore") and a.start.step == "age"
     assert a.click_label("+5") and a.start.age == 35
     assert a.click_label("Tiếp ▸") and a.start.step == "sex"
-    assert a.click_label("Nữ") and a.start.step == "background"
-    assert a.click_label("Chọn") and a.start.step == "name"
+    assert a.click_label("Nữ") and a.start.step == "stats"
+    assert a.click_label("Tiếp ▸") and a.start.step == "name"
     a.values["name"] = "Lan"
     assert a.click_label("Bắt đầu")
     s = a.state

@@ -81,7 +81,7 @@ def character(app) -> Page:
 INV_GROUPS = (
     ("weapon", "Vũ khí"), ("armor", "Giáp và khiên"), ("ammo", "Đạn"), ("medicine", "Thuốc"),
     ("chem", "Rượu, thuốc lào, nha phiến"), ("radmed", "Thuốc giải chướng"), ("collectible", "Sách"),
-    ("tool", "Dụng cụ"), ("material", "Nguyên liệu"), ("ritual", "Đồ trừ tà"), ("prewar", "Đồ xưa"), ("other", "Khác"),
+    ("tool", "Dụng cụ"), ("ritual", "Đồ trừ tà"), ("prewar", "Đồ xưa"), ("other", "Khác"),
 )
 
 
@@ -106,11 +106,12 @@ def _group(st, kind, ref) -> str:
 
 
 def inventory(app) -> Page:
-    from game import areas, workshop
+    from game import areas, currency
     st = app.state
     c = st.player.character
     fight = st.world and areas.in_combat(st)
-    pg = Page("Túi đồ", subtitle=f"{st.scrap} quan tiền · dùng, cầm, mặc tốn một lượt" + (" (đang giao tranh!)" if fight else ""))
+    pg = Page("Túi đồ", subtitle=f"Túi tiền: {currency.fmt(st.scrap)} · rã trang bị đổi lấy tiền ngẫu nhiên"
+                                 + (" (đang giao tranh!)" if fight else ""))
     pg.add(H("Đang dùng"))
     for label, g in (("Tay cầm", c.weapon), ("Thân", c.armor), ("Tay trái", c.shield)):
         if g is None or g.id == "fists":
@@ -121,10 +122,9 @@ def inventory(app) -> Page:
             ammo = f" · còn {st.ammo_left(st.player)} viên {st.item_def(g.ammo)['name'].lower()}" if g.ammo in st.data.items else ""
         pg.add(Row(f"{label}: {gear_label(g)}", [(gear_info(g) + ammo, "muted")],
                    [Btn("Xem kỹ", lambda g=g: app.modal(examine(g)))]))
-    salvage = {(k, r if k != "held" else "held"): rec for k, r, rec in workshop.bag_entries(st)}
     entries = st.inventory_entries()
     if not entries:
-        pg.add(P("Túi trống. Lục xác, chỗ chứa, đồ rơi để có thêm đồ.", "muted"))
+        pg.add(P("Túi trống. Lục xác, chỗ chứa, đồ rơi để có thêm trang bị và tiền.", "muted"))
     group = None
     for kind, ref in entries:
         g = _group(st, kind, ref)
@@ -136,6 +136,7 @@ def inventory(app) -> Page:
             name, lines = gear_label(item), [(gear_info(item), "muted")]
             btns = [Btn("Cầm" if isinstance(item, Weapon) else "Mặc",
                         app.act(lambda ref=ref: st.command("equip", ref)), kind="primary"),
+                    Btn("Rã lấy tiền", app.act(lambda ref=ref: st.command("dismantle", ref))),
                     Btn("Xem kỹ", lambda item=item: app.modal(examine(item)))]
         else:
             d = st.item_def(ref)
@@ -145,15 +146,7 @@ def inventory(app) -> Page:
             usable = d["kind"] not in ("material", "ammo", "tool")
             btns = [Btn("Dùng", app.act(lambda ref=ref: st.command("use", ref)), usable, kind="primary") if usable else None,
                     Btn("Xem kỹ", lambda ref=ref: app.modal(examine(ref)))]
-        rec = salvage.get((kind, ref))
-        if rec is not None:
-            btns.append(Btn("Phân rã", lambda kind=kind, ref=ref, rec=rec: app.modal(salvage_modal(kind, ref, rec))))
         pg.add(Row(name, lines, btns))
-    held = c.weapon
-    if held is not None and held.id != "fists" and ("held", "held") in salvage:
-        pg.add(H("Phân rã đồ đang cầm"))
-        pg.add(Row(f"{held.name} (đang cầm)", [],
-                   [Btn("Phân rã", lambda: app.modal(salvage_modal("held", held, salvage[("held", "held")])))]))
     return pg
 
 
@@ -167,62 +160,6 @@ def examine(thing):
             pg.add(P(para, "muted" if exam.level == "low" else "text"))
         return pg
     return build
-
-
-def salvage_modal(kind, ref, rec):
-    def build(app):
-        from game import workshop
-        st = app.state
-        name = workshop.entry_name(st, kind, ref)
-        can = workshop.way(st, rec["needs"]) is not None
-        caps = workshop.capabilities(st)
-        have = ", ".join(f"{workshop.cap_name(st, c)} ({t})" for c, t in sorted(caps.items())) or "không có dụng cụ nào"
-        pg = Page(f"Phân rã: {name}", width=600, subtitle=f"Bạn làm được: {have}.")
-
-        def do(smash):
-            app.close_modal()
-            st.command("salvage_bag", kind, ref, smash)
-            app.after()
-        pg.add(Row(f"Tháo ra ({rec['turns']} lượt, tung Kỹ thuật)", [] if can else [(workshop.needs_text(st, rec["needs"]), "bad")],
-                   [Btn("Tháo", do_fn(do, False), can, kind="primary")]),
-               Row("Đập bể", [("Nhanh, ồn, thu được ít.", "muted")], [Btn("Đập", do_fn(do, True))]))
-        return pg
-    return build
-
-
-def do_fn(fn, *args):
-    return lambda: fn(*args)
-
-
-# --- chế tạo -------------------------------------------------------------------------------
-
-_PLANS: dict = {}
-
-
-def plans(st) -> list:
-    key = (id(st), st.turn, tuple(sorted(st.supplies.items())), st.scrap, len(st.inventory))
-    hit = _PLANS.get("k")
-    if hit is None or hit[0] != key:
-        hit = (key, st.craftable())
-        _PLANS["k"] = hit
-    return hit[1]
-
-
-def craft(app) -> Page:
-    from game.crafting import SCRAP
-    st = app.state
-    avail = st.craft_materials()
-    names = [f"{'quan tiền' if m == SCRAP else st.item_def(m)['name']} ×{avail[m]}"
-             for m in sorted(avail, key=lambda m: (m == SCRAP, m))]
-    pg = Page("Chế tạo", subtitle="Nguyên liệu: " + (" · ".join(names) if names else "không có gì. Lục xác thú, người và thùng đồ."))
-    ps = plans(st)
-    if not ps:
-        pg.add(P("Chưa đủ nguyên liệu để chế món nào. Lục thêm xác và đống đồ rồi quay lại.", "bad"))
-    for p in ps:
-        lines = [(ln, "text") for ln in p.lines] + [(f"Tốn {p.cost_text(st.data)} · mất {p.turns} lượt", "muted")]
-        pg.add(Row(p.name, lines, [Btn("Chế", app.act(lambda p=p: st.command("craft", p)), kind="primary")],
-                   tag=p.form_name, col="item"))
-    return pg
 
 
 # --- sức khỏe ------------------------------------------------------------------------------

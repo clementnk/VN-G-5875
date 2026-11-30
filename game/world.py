@@ -390,7 +390,10 @@ class GameState:
             b = background_def(data, background)
             state.background_name = b["name"]
             state.scrap += b["scrap"]
-            state.supplies.update(b["items"])
+            # Bỏ toàn bộ vật liệu chế tạo khỏi đồ khởi đầu
+            for iid, qty in b["items"].items():
+                if data.items.get(iid, {}).get("kind") != "material":
+                    state.supplies[iid] += qty
             for fid in state.reputation:
                 state.reputation[fid] += b["reputation"]
             state.rep_bonus = b["reputation"]         # phe có thật xuất hiện về sau cũng biết tiếng bạn (timeline.py)
@@ -409,7 +412,7 @@ class GameState:
         if owner:
             state.log(f"Vùng này do {h.factions[owner].name} kiểm soát.")
         state.log(data.history["story"]["hook"].format(relic=story.relic),
-                  "Cơ chế Kingdom: bạn không tự đánh — dùng A/D đi ngang, nhấn [E] gần dân làng để thuê hộ vệ và phím T để nâng cấp họ!")
+                  "Dùng A/D đi ngang, [E] tương tác NPC, [Q] công kích, [W] hồi máu đồng đội diện rộng và [T] nâng cấp hộ vệ!")
         state.start_story()
         return state
 
@@ -2086,8 +2089,7 @@ class GameState:
                          f"Lục ở mục Đồ vật của khu.")
 
     def corpse_loot(self, e: Actor) -> Pile:
-        """Đồ trên xác: trang bị nó đang dùng (trừ vũ khí tự nhiên như nanh vuốt),
-        rồi phần cơ thể/linh kiện theo từng tag trong corpses.json."""
+        """Đồ trên xác: chỉ gồm trang bị đang mang và tiền (`scrap`), không rơi vật liệu chế tạo."""
         c, rng = e.character, self.world_rng
         pile = Pile()
         weapon = c.weapon
@@ -2101,13 +2103,26 @@ class GameState:
                 continue
             if "scrap" in rule:
                 pile.scrap += rng.randint(*rule["scrap"])
-            for d in rule["drops"]:
-                if "weapon_category" in d and (weapon is None or weapon.category != d["weapon_category"]):
-                    continue
-                chance = d["chance"] + self.player.character.perk("loot_bonus") / 100
-                if rng.random() < chance:
-                    pile.items[Supply.from_data(self.data, d["id"])] += rng.randint(*d["qty"])
+            elif rule.get("drops"):
+                # Quy đổi chiến lợi phẩm xác thành tiền ngẫu nhiên (tăng theo perk loot_bonus)
+                bonus = max(0, int(self.player.character.perk("loot_bonus")))
+                pile.scrap += rng.randint(2, 10) + (rng.randint(1, 4) if rng.random() < bonus / 100 else 0)
         return pile
+
+    def dismantle_gear(self, index: int) -> int:
+        """Rã một món trang bị trong túi đồ để đổi lấy số lượng tiền ngẫu nhiên."""
+        from game import currency
+        if not (0 <= index < len(self.inventory)):
+            return 0
+        g = self.inventory.pop(index)
+        tier = max(1, g.rating or g.max_rating or 1)
+        power = getattr(g, "damage", 0) + getattr(g, "armor_dice", 0) + getattr(g, "bonus", 0)
+        lo = max(3, tier * 3 + power)
+        hi = max(lo + 5, tier * 9 + power * 3)
+        gain = self.world_rng.randint(lo, hi)
+        self.scrap += gain
+        self.log(f"Rã {g.name}, thu được {currency.fmt(gain)}!")
+        return gain
 
     # --- chế tạo -----------------------------------------------------------------
 
@@ -2221,7 +2236,10 @@ class GameState:
             rank = ITEM_KIND_ORDER.index(d["kind"]) if d["kind"] in ITEM_KIND_ORDER else len(ITEM_KIND_ORDER)
             return rank, d["name"]
 
-        items = sorted((iid for iid, n in self.supplies.items() if n > 0), key=item_key)
+        items = sorted(
+            (iid for iid, n in self.supplies.items() if n > 0 and self.item_def(iid).get("kind") != "material"),
+            key=item_key,
+        )
         return [("gear", i) for i in gear] + [("item", iid) for iid in items]
 
     def examine_entries(self) -> list[tuple[str, str, object]]:
@@ -3152,7 +3170,8 @@ class GameState:
                         "fast_travel": self.fast_travel, "accuse": self.accuse,
                         "exile_answer": lambda accept: politics.answer(self, accept),
                         "board_accept": lambda region, index: tavern.accept(self, region, index),
-                        "biz": self.business_action}
+                        "biz": self.business_action,
+                        "dismantle": self.dismantle_gear}
         if name == "quit":
             self.quit = True
             return False

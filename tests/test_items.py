@@ -194,10 +194,11 @@ def test_pile_counts_supplies():
 
 
 def test_loot_tables_drop_supplies():
+    """Bảng loot chỉ trả về trang bị hoặc tiền (không rơi vật liệu chế tạo)."""
     rng = random.Random(5)
-    piles = [roll_loot(DATA, "cache_city", rng) for _ in range(300)]
-    found = {s.id for p in piles for s in p.items}
-    assert found and found <= set(DATA.items)
+    piles = [roll_loot(DATA, "cache_city", rng) for _ in range(120)]
+    assert all(not p.items for p in piles)
+    assert any(p.gear for p in piles) and any(p.scrap > 0 for p in piles)
 
 
 # --- trong GameState ------------------------------------------------------------------------

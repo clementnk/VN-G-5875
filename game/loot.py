@@ -89,6 +89,7 @@ def roll_entries(data: GameData, table_id: str, rng: random.Random) -> list[dict
 
 
 def roll_loot(data: GameData, table_id: str, rng: random.Random) -> Pile:
+    """Loot chỉ gồm trang bị (vũ khí/giáp/khiên) hoặc tiền (`scrap`) — không rơi vật liệu chế tạo."""
     pile = Pile()
     for entry in roll_entries(data, table_id, rng):
         kind = entry["kind"]
@@ -96,12 +97,13 @@ def roll_loot(data: GameData, table_id: str, rng: random.Random) -> Pile:
             pile.scrap += rng.randint(*entry["qty"])
         elif kind in ("weapon", "armor"):
             pile.gear.append(make_gear(data, kind, entry["id"], rng))
-        elif kind == "table":          # tung tiếp một bảng con (vd. đồ thời trước chiến tranh)
+        elif kind == "table":
             sub = roll_loot(data, entry["id"], rng)
             pile.scrap += sub.scrap
             pile.gear += sub.gear
-            pile.items.update(sub.items)
         elif kind == "item":
+            # Quy đổi các mục vật liệu/đồ lẻ thành tiền (giữ nguyên chuỗi RNG ổn định)
             qty = rng.randint(*entry["qty"]) if "qty" in entry else 1
-            pile.items[Supply.from_data(data, entry["id"])] += qty
+            unit = max(1, int(data.items.get(entry["id"], {}).get("value", 2)) // 2)
+            pile.scrap += unit * max(1, qty)
     return pile

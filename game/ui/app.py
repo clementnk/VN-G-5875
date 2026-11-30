@@ -234,14 +234,24 @@ class App:
             self._focused = True
             self._last_input = time.monotonic()
             self._sync_text_input()
-        elif ev.type == pg.VIDEORESIZE and not self.headless:
-            w, h = max(MIN_W, ev.w), max(MIN_H, ev.h)
-            vsync = 1 if self.settings.vsync else 0
-            try:
-                self.screen = pg.display.set_mode((w, h), pg.RESIZABLE, vsync=vsync)
-            except (pg.error, TypeError):
-                self.screen = pg.display.set_mode((w, h), pg.RESIZABLE)
-            self.cv.surface = self.screen
+            if not self.headless:
+                surf = pg.display.get_surface()
+                if surf is not None:
+                    self.screen = surf
+                    self.cv.surface = surf
+                self._veil_cache = None
+                self._bg_banner_cache = None
+        elif ev.type in (
+            pg.VIDEORESIZE,
+            getattr(pg, "WINDOWRESIZED", -1),
+            getattr(pg, "WINDOWSIZECHANGED", -1),
+            getattr(pg, "WINDOWMAXIMIZED", -1),
+        ) and not self.headless:
+            # Trong pygame-ce/SDL2 không gọi set_mode() khi phóng lớn cửa sổ để tránh treo/đứng vòng lặp resize Windows!
+            surf = pg.display.get_surface()
+            if surf is not None:
+                self.screen = surf
+                self.cv.surface = surf
             self._veil_cache = None
             self._bg_banner_cache = None
             self._last_input = time.monotonic()
@@ -322,6 +332,12 @@ class App:
                 or sc in (getattr(pg, "KSCAN_S", -1), getattr(pg, "KSCAN_DOWN", -1))
             ):
                 self.pixel.toss_coin()
+            elif self.view == "hub" and (ev.key == pg.K_q or sc == getattr(pg, "KSCAN_Q", -1)):
+                self.pixel.cast_skill_q()
+            elif self.view == "hub" and (ev.key == pg.K_w or sc == getattr(pg, "KSCAN_W", -1)):
+                self.pixel.cast_skill_w()
+            elif self.view == "hub" and (ev.key == pg.K_j or sc == getattr(pg, "KSCAN_J", -1)):
+                self.pixel.basic_attack()
             elif self.view == "hub" and (
                 ev.key in (pg.K_e, pg.K_SPACE)
                 or sc == getattr(pg, "KSCAN_E", -1)

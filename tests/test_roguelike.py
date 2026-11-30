@@ -49,7 +49,8 @@ def test_every_background_makes_a_valid_hero(bg):
     c = s.player.character
     assert c.name == "Út" and s.background_name == b["name"]
     assert c.attributes == b["attributes"] and c.weapon.id == b["weapon"] and c.armor.id == b["armor"]
-    assert all(s.supplies[i] >= n for i, n in b["items"].items()) and s.scrap >= b["scrap"]
+    non_mat = {i: n for i, n in b["items"].items() if DATA.items[i]["kind"] != "material"}
+    assert all(s.supplies[i] >= n for i, n in non_mat.items()) and s.scrap >= b["scrap"]
 
 
 def test_background_reputation_bonus():

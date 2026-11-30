@@ -1,6 +1,6 @@
 [project]
 name = "wasteland-ascii"
-version = "3.4.0"
+version = "3.5.0"
 description = "Game RPG pixel đi ngang kiểu Kingdom Two Crowns + quản lý, bối cảnh Việt Nam 1858–1975, luật xúc xắc Year Zero Engine"
 requires-python = ">=3.11"
 dependencies = ["jsonschema>=4.20", "pygame-ce>=2.5"]

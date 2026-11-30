@@ -82,14 +82,11 @@ def test_prewar_keepsake_lifts_spirit_once_and_is_kept():
 
 
 def test_prewar_items_turn_up_in_caches():
+    """Loot chỉ ra trang bị hoặc tiền (đồ cổ / vật liệu được quy đổi thành tiền)."""
     rng = random.Random(7)
-    found = Counter()
-    for _ in range(600):
-        for sup in roll_loot(DATA, "cache_city", rng).items:
-            if sup.id in PREWAR:
-                found[sup.id] += 1
-    from game.eras import has
-    assert len(found) >= len([p for p in PREWAR if has(DATA, "item", p)]) - 1     # rải đều mọi món đã có ở năm này
+    piles = [roll_loot(DATA, "cache_city", rng) for _ in range(120)]
+    assert all(not p.items for p in piles)
+    assert any(p.gear for p in piles) and any(p.scrap > 0 for p in piles)
 
 
 # --- kẻ địch nghe tiếng súng -------------------------------------------------------------------

@@ -19,7 +19,7 @@ ALIASES: dict[str, tuple[str, dict]] = {
     "inv": ("bag", {"tab": "inv"}),
     "health": ("bag", {"tab": "health"}),
     "char": ("bag", {"tab": "char"}),
-    "craft": ("bag", {"tab": "craft"}),
+    "craft": ("bag", {"tab": "inv"}),
     "team": ("camp", {"tab": "team"}),
     "settle": ("camp", {"tab": "settle"}),
     "family": ("camp", {"tab": "family"}),
@@ -54,8 +54,8 @@ def _tabbed(app, title: str, view: str, tabs: tuple[tuple[str, str], ...], defau
 
 def _bag(app) -> Page:
     from game.ui import sheets
-    tabs = (("inv", "Túi đồ"), ("health", "Sức khỏe"), ("char", "Chỉ số & Kỹ năng"), ("craft", "Chế đồ"))
-    builders = {"inv": sheets.inventory, "health": sheets.health, "char": sheets.character, "craft": sheets.craft}
+    tabs = (("inv", "Túi đồ"), ("health", "Sức khỏe"), ("char", "Chỉ số & Kỹ năng"))
+    builders = {"inv": sheets.inventory, "health": sheets.health, "char": sheets.character}
     return _tabbed(app, "Hành trang & Nhân vật", "bag", tabs, "inv", builders)
 
 

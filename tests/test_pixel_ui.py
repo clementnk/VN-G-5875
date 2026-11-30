@@ -297,10 +297,10 @@ def test_currency_rates_and_overpay_change_return(tmp_path, monkeypatch):
     hireable = next(e for e in areas.people(s, areas.current(s)) if comp_mod.can_hire_guard(s, e))
     a.frame()
     nx = a.pixel._actor_x[id(hireable)]
-    a.pixel.player_x = nx - 20.0
+    a.pixel.player_x = nx
     a.pixel.cam_x = a.pixel._clamp_cam(a.pixel.player_x - 240.0)
     a.frame()
-    hcost = comp_mod.hire_cost(s, hireable)
+    hcost = a.pixel.nearest.cost
     assert hcost < 50
     before = s.scrap
     pg = a.pg
@@ -494,3 +494,60 @@ def test_pouch_large_amount_10000_no_overflow_and_npc_highlight(tmp_path):
     a.frame()
     assert a.pixel.nearest is not None and a.pixel.nearest.ref is npc
     assert len(a.pixel._outline_cache) >= 1
+
+
+def test_gear_only_loot_dismantle_lol_skills_and_window_maximize(tmp_path):
+    """Kiểm thử loot chỉ ra trang bị/tiền, rã trang bị ra tiền ngẫu nhiên, kỹ năng LoL [J]/[Q]/[W], hấp hối & phóng lớn cửa sổ."""
+    from game.gear import Weapon
+    from game.loot import roll_loot
+
+    s, a = _app(42, tmp_path)
+
+    # 1. Loot từ mọi bảng đều chỉ ra trang bị hoặc tiền (không có vật liệu chế tạo!)
+    rng = random.Random(7)
+    for tid in ("human_common", "cache_rare", "cache_city", "cache_rural", "box_home"):
+        for _ in range(10):
+            pile = roll_loot(DATA, tid, rng)
+            assert not pile.items
+
+    # 2. Rã trang bị trong túi đồ đổi lấy số lượng tiền ngẫu nhiên
+    w = Weapon.from_data(DATA, "dao_gam")
+    s.inventory.append(w)
+    before_scrap = s.scrap
+    gain = s.dismantle_gear(len(s.inventory) - 1)
+    assert gain >= 3 and s.scrap == before_scrap + gain
+    assert w not in s.inventory
+
+    # 3. Kỹ năng LoL: Đánh thường [J] (có delay), [Q] Xung Kích, [W] Hồi Máu AoE (cứu đồng đội hấp hối)
+    p = next(q for q in sorted(s.zone_cells) if distance(q, s.player.pos) == 1 and s.active_actor_at(*q) is None)
+    foe = s._make_enemy("scavver", *p)
+    foe.last_seen_player = s.player.pos
+    s.enemies.append(foe)
+    guard = s._make_enemy("scavver", s.player.x, s.player.y)
+    guard.companion = True
+    s.allies.append(guard)
+    s.make_companion(guard)
+    guard.character.health = 1
+    guard.dying = 4
+    s.update_fov()
+    a.frame()
+
+    # [J] Đánh thường trúng địch và bật delay đánh
+    hp0 = foe.character.health
+    assert a.pixel.basic_attack(foe)
+    assert foe.character.health < hp0 and a.pixel.cfx.atk_cd > 0.0
+    assert not a.pixel.basic_attack(foe)  # Đang trong delay đánh -> không spam được!
+
+    # [Q] Chém Xung Kích tạo sóng kiếm + cooldown
+    assert a.pixel.cast_skill_q()
+    assert a.pixel.cfx.q_cd > 0.0 and any(w.kind == "slash" for w in a.pixel.cfx.waves)
+
+    # [W] Hào Quang Hồi Phục AoE: cứu đồng đội đang hấp hối & hồi máu diện rộng
+    assert a.pixel.cast_skill_w()
+    assert guard.dying == 0 and guard.character.health > 1
+    assert a.pixel.cfx.w_cd > 0.0 and any(w.kind == "heal" for w in a.pixel.cfx.waves)
+
+    # 4. Sự kiện phóng lớn cửa sổ không gây treo / không lỗi
+    pg = a.pg
+    a.handle(pg.event.Event(pg.VIDEORESIZE, w=1920, h=1080))
+    a.frame()

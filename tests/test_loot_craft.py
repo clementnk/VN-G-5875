@@ -44,26 +44,28 @@ def test_human_corpse_keeps_its_damaged_gear():
 
 
 def test_critter_corpse_gives_body_parts_not_natural_weapons():
-    seen = Counter()
+    total_scrap = 0
     for seed in range(40):
         s = state(["@c" + FAR], {"c": "feral_hound", "r": "glow_rat"})
         s.world_rng = random.Random(seed)
         kill(s, s.enemies[0])
         pile = s.piles.get((1, 0), Pile())
         assert not any(g.id == "claws" for g in pile.gear)        # móng vuốt không nhặt được
-        seen.update(sp.id for sp in pile.items)
-    assert seen["thit_song"] == 40                                 # chance 1.0
-    assert seen["da_thu"] and seen["xuong"] and seen["rang_nanh"]
+        assert not pile.items
+        total_scrap += pile.scrap
+    assert total_scrap > 0
 
 
 def test_irradiated_corpses_follow_their_tags():
-    glow = Counter()
+    total_scrap = 0
     for seed in range(40):
         s = state(["@r" + FAR], {"r": "glow_rat"})
         s.world_rng = random.Random(seed)
         kill(s, s.enemies[0])
-        glow.update(sp.id for sp in s.piles.get((1, 0), Pile()).items)
-    assert glow["mat_tran"] > 0
+        pile = s.piles.get((1, 0), Pile())
+        assert not pile.items
+        total_scrap += pile.scrap
+    assert total_scrap > 0
 
 
 def test_ballistic_only_drops_need_a_gun():

@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from game import areas, bases, camps, currency, dates, eras
 from game.ui.coin_pouch import CoinPouchPhysics, PH as POUCH_H, PW as POUCH_W
+from game.ui.combat_fx import CombatFX
 from game.ui.pixel_sprites import PAL, PixelAtlas
 from game.world_map import band_for_distance, distance
 
@@ -167,6 +168,7 @@ class PixelWorld:
         self._toast_t = 0.0
         # Hệ thống túi tiền vật lý & tung xu / thối tiền kiểu Kingdom Two Crowns
         self.pouch = CoinPouchPhysics()
+        self.cfx = CombatFX()
         self.selected_denom: str = "silver"
         self.pouch_open: bool = False
         self._last_scrap: int = -1
@@ -215,6 +217,7 @@ class PixelWorld:
         self.pouch_open = False
         self._last_scrap = getattr(state, "scrap", 0)
         self.pouch.reset(self._last_scrap)
+        self.cfx.reset()
         self._last_change_ref = getattr(state, "last_change", None)
         self.flying_coins.clear()
         self.ground_coins.clear()
@@ -335,12 +338,21 @@ class PixelWorld:
             if fx_on:
                 tkind = "blast" if ev.kind == "explosive" else ("bullet" if ev.ranged else "slash")
                 self.tracers.append(Tracer(sx, GROUND_Y - 22, tx, GROUND_Y - 22, tkind, 0.28, 0.28))
+                self.cfx.trigger_attack(
+                    id(ev.source), id(ev.target), sx, tx,
+                    ev.hit, ev.damage, ev.killed, bool(getattr(ev.target, "dying", 0)), GROUND_Y,
+                )
             if ev.hit:
                 if fx_on:
                     self.shake_t = max(self.shake_t, 0.16 if ev.damage >= 2 or ev.killed else 0.08)
-                txt = f"HẠ GỤC! -{ev.damage}" if ev.killed else f"-{ev.damage}"
+                if getattr(ev.target, "dying", 0):
+                    txt = f"HẤP HỐI! -{ev.damage}"
+                elif ev.killed:
+                    txt = f"HẠ GỤC! -{ev.damage}"
+                else:
+                    txt = f"-{ev.damage}"
                 col = PAL["crimson_h"] if ev.target is state.player else PAL["gold_h"]
-                self.floats.append(FloatText(tx, GROUND_Y - 42, txt, col, 1.1, 1.1))
+                self.floats.append(FloatText(tx, GROUND_Y - 42, txt, col, 1.15, 1.15))
             else:
                 self.floats.append(FloatText(tx, GROUND_Y - 40, "HỤT", PAL["white"], 0.75, 0.75))
 
@@ -406,6 +418,26 @@ class PixelWorld:
         self._sync_layout(st)
         self._sync_events(st)
         self.pouch.update(dt)
+        dying_ids = {id(e) for e in getattr(st, "enemies", ()) if getattr(e, "dying", 0)}
+        dying_ids |= {id(e) for e in getattr(st, "allies", ()) if getattr(e, "dying", 0)}
+        eff_dt = self.cfx.update(dt, dying_ids)
+
+        # Giao tranh thời gian thực kiểu Kingdom Two Crowns: hộ vệ & kẻ địch tự lao vào đánh theo nhịp mượt!
+        in_fight_rt = bool(st.world and areas.in_combat(st))
+        if (in_fight_rt and self.app.view == "hub" and not self.app.modals and not self.app.focus
+                and self.app.task is None and not st.game_over):
+            self.cfx.rt_clash_cd -= eff_dt
+            if self.cfx.rt_clash_cd <= 0.0:
+                self.cfx.rt_clash_cd = 1.15
+                foes_rt = areas.foes(st)
+                if foes_rt:
+                    if st.companions():
+                        self.app.act(lambda e=foes_rt[0]: areas.command_attack(st, e))()
+                    else:
+                        self.app.act(lambda: st.command("wait"))()
+                    self._sync_events(st)
+        else:
+            self.cfx.rt_clash_cd = 0.65
 
         # Cập nhật vật lý xu đang bay (tung xu trả tiền / tiền thối bay vào túi!)
         if self.flying_coins:
@@ -519,8 +551,8 @@ class PixelWorld:
         elif sprint:
             max_speed = 148.0
 
-        # Quán tính tăng tốc / hãm tốc mượt kiểu Kingdom Two Crowns
-        if dx != 0.0 and not in_fight and can_move:
+        # Quán tính tăng tốc / hãm tốc mượt kiểu Kingdom + cho phép di chuyển né/chọn vị trí khi giao tranh kiểu LoL
+        if dx != 0.0 and can_move:
             target_v = dx * max_speed
             accel = 10.5 if st.vehicle is None else 8.5
             self.vel_x += (target_v - self.vel_x) * min(1.0, dt * accel)
@@ -530,7 +562,7 @@ class PixelWorld:
             if abs(self.vel_x) < 4.0:
                 self.vel_x = 0.0
 
-        if abs(self.vel_x) > 3.0 and not in_fight and can_move:
+        if abs(self.vel_x) > 3.0 and can_move:
             self.player_x = max(14.0, min(self._world_width() - 14.0, self.player_x + self.vel_x * dt))
             self.is_moving = True
             speed_ratio = abs(self.vel_x) / 96.0
@@ -543,7 +575,8 @@ class PixelWorld:
                     -self.facing * (16.0 if st.vehicle else 11.0), -8.0,
                     0.42, 0.42, (186, 166, 134),
                 ))
-            self._check_area_crossing(st)
+            if not in_fight:
+                self._check_area_crossing(st)
         else:
             self.is_moving = False
             self.walk_anim += dt * 2.2
@@ -799,6 +832,156 @@ class PixelWorld:
         ))
         return True
 
+    # --- chiến đấu thời gian thực & kỹ năng kiểu League of Legends ([J] Đánh · [Q] Xung kích · [W] Hồi máu AoE) ---
+
+    def _apply_player_hit(self, st, target, dmg: int, tag: str = "") -> None:
+        """Gây sát thương lên mục tiêu và kích hoạt đúng cơ chế hấp hối / hạ gục / XP / hiệu ứng."""
+        if not target.active:
+            return
+        tx = self._actor_x.get(id(target), self.player_x + self.facing * 56.0)
+        target.character.take_damage(dmg, st.world_rng)
+        downed = not target.active
+        dying_now = False
+        if downed:
+            if st.can_spare(target):
+                target.dying = st.data.rules["world"]["dying_turns"]
+                dying_now = True
+                st.log(f"{target.name} gục xuống, đang hấp hối!")
+                st._enemy_defeated(target)
+                if target.kind:
+                    threat = st.data.enemies[target.kind]["threat"]
+                    st.gain_xp(threat * st.data.rules["progression"]["xp_per_threat"], f"hạ {target.name}")
+                st._after_defeat(st.player, target)
+            else:
+                st.log(f"{target.name} đã bị hạ gục!")
+                st._enemy_down(target)
+        self.cfx.trigger_attack(
+            id(st.player), id(target), self.player_x, tx,
+            True, dmg, downed, dying_now, GROUND_Y,
+        )
+        self.shake_t = max(self.shake_t, 0.16 if (downed or dmg >= 2) else 0.08)
+        if dying_now:
+            ftxt = f"HẤP HỐI! -{dmg}"
+        elif downed:
+            ftxt = f"HẠ GỤC! -{dmg}"
+        else:
+            ftxt = f"{tag}-{dmg}" if tag else f"-{dmg}"
+        self.floats.append(FloatText(tx, GROUND_Y - 44, ftxt, PAL["gold_h"], 1.15, 1.15))
+
+    def basic_attack(self, target=None) -> bool:
+        """Đòn đánh thường kiểu LoL có độ trễ đánh (attack delay theo AGI) + hoạt họa chém sống động."""
+        st = self.app.state
+        if st is None or st.game_over or self.app.modals:
+            return False
+        if self.cfx.atk_cd > 0.0:
+            return False
+        c = st.player.character
+        agi = c.effective_attribute("agility")
+        str_v = c.effective_attribute("strength")
+        self.cfx.atk_cd_max = max(0.50, 1.05 - agi * 0.07)
+        foes = areas.foes(st) if st.world else [e for e in st.enemies if e.active and e.pos in st.visible]
+        if target is None or not target.active:
+            target = min(foes, key=lambda e: abs(self._actor_x.get(id(e), self.player_x + 56.0) - self.player_x)) if foes else None
+        if target is None:
+            # Chém tập trung hướng mặt khi không có địch
+            self.cfx.atk_cd = 0.42
+            self.attack_pose_t = 0.26
+            self.cfx.get(id(st.player)).lunge_x = self.facing * 8.0
+            self.tracers.append(Tracer(self.player_x, GROUND_Y - 22, self.player_x + self.facing * 36, GROUND_Y - 22, "slash", 0.22, 0.22))
+            return True
+        tx = self._actor_x.get(id(target), self.player_x + self.facing * 54.0)
+        self.facing = 1 if tx >= self.player_x else -1
+        self.cfx.atk_cd = self.cfx.atk_cd_max
+        self.attack_pose_t = 0.30
+        w = c.weapon
+        wdmg = w.damage if (w is not None and not w.broken) else 1
+        dmg = max(1, wdmg + max(0, str_v - 2) // 2)
+        tkind = "bullet" if (w is not None and w.range != "melee") else "slash"
+        self.tracers.append(Tracer(self.player_x, GROUND_Y - 22, tx, GROUND_Y - 22, tkind, 0.26, 0.26))
+        self._apply_player_hit(st, target, dmg)
+        return True
+
+    def cast_skill_q(self) -> bool:
+        """[Q] Chém Xung Kích (LoL Skill): tung sóng kiếm quét tới 3 kẻ địch phía trước, đẩy lùi và gây sát thương mạnh."""
+        st = self.app.state
+        if st is None or st.game_over or self.app.modals:
+            return False
+        if self.cfx.q_cd > 0.0:
+            self._toast_text = f"[Q] Xung Kích đang hồi ({self.cfx.q_cd:.1f}s)"
+            self._toast_t = 1.2
+            return False
+        self.cfx.q_cd = self.cfx.q_cd_max
+        c = st.player.character
+        str_v = c.effective_attribute("strength")
+        w = c.weapon
+        wdmg = w.damage if (w is not None and not w.broken) else 1
+        dmg = max(2, 2 + str_v // 2 + wdmg)
+        foes = areas.foes(st) if st.world else [e for e in st.enemies if e.active and e.pos in st.visible]
+        if foes:
+            nearest_foe = min(foes, key=lambda e: abs(self._actor_x.get(id(e), self.player_x + 56.0) - self.player_x))
+            tx0 = self._actor_x.get(id(nearest_foe), self.player_x + self.facing * 54.0)
+            self.facing = 1 if tx0 >= self.player_x else -1
+        self.attack_pose_t = 0.36
+        self.cfx.get(id(st.player)).lunge_x = self.facing * 14.0
+        self.cfx.spawn_q_slash(self.player_x, self.facing, GROUND_Y)
+        self.shake_t = max(self.shake_t, 0.18)
+        hit_targets = [
+            e for e in foes
+            if abs(self._actor_x.get(id(e), self.player_x + self.facing * 54.0) - self.player_x) <= 165.0
+        ][:3]
+        for e in hit_targets:
+            self._apply_player_hit(st, e, dmg, tag="Q ")
+        if hit_targets:
+            st.log(f"Bạn tung [Q] Chém Xung Kích trúng {len(hit_targets)} kẻ địch!")
+        else:
+            self.floats.append(FloatText(self.player_x + self.facing * 24, GROUND_Y - 46, "XUNG KÍCH!", (148, 242, 255), 0.9, 0.9))
+        return True
+
+    def cast_skill_w(self) -> bool:
+        """[W] Hào Quang Hồi Phục: kỹ năng hồi máu đồng đội theo diện tích rộng (cứu đồng đội hấp hối & hồi HP toàn đoàn)."""
+        st = self.app.state
+        if st is None or st.game_over or self.app.modals:
+            return False
+        if self.cfx.w_cd > 0.0:
+            self._toast_text = f"[W] Hồi Máu AoE đang hồi ({self.cfx.w_cd:.1f}s)"
+            self._toast_t = 1.2
+            return False
+        self.cfx.w_cd = self.cfx.w_cd_max
+        c = st.player.character
+        emp = c.effective_attribute("empathy")
+        heal_amt = max(2, 2 + emp // 2)
+        ally_xs: list[float] = [self.player_x]
+        healed_n = 0
+        # Hồi máu cho tất cả đồng đội / hộ vệ trong khu vực (và nâng dậy nếu đang hấp hối!)
+        for ally in list(st.allies):
+            if ally.character.dead:
+                continue
+            ax = self._comp_x.get(id(ally), self.player_x - 24 * self.facing)
+            ally_xs.append(ax)
+            revived = False
+            if getattr(ally, "dying", 0) > 0:
+                ally.dying = 0
+                revived = True
+            before = ally.character.health
+            ally.character.restore_health(heal_amt)
+            gained = ally.character.health - before
+            if gained > 0 or revived:
+                healed_n += 1
+                lbl = f"CỨU +{max(1, gained)} HP" if revived else f"+{gained} HP"
+                self.floats.append(FloatText(ax, GROUND_Y - 46, lbl, (106, 244, 158), 1.3, 1.3))
+        # Hồi thêm 1 phần sinh lực cho chính người chơi
+        p_heal = max(1, heal_amt // 2)
+        p_before = c.health
+        c.restore_health(p_heal)
+        p_gain = c.health - p_before
+        if p_gain > 0:
+            self.floats.append(FloatText(self.player_x, GROUND_Y - 48, f"+{p_gain} HP", (132, 250, 174), 1.2, 1.2))
+        else:
+            self.floats.append(FloatText(self.player_x, GROUND_Y - 48, "HỒI MÁU AOE!", (132, 250, 174), 1.1, 1.1))
+        self.cfx.spawn_heal_aoe(self.player_x, ally_xs, GROUND_Y)
+        st.log(f"Bạn thi triển [W] Hào Quang Hồi Phục diện rộng (hồi {healed_n} đồng đội, +{heal_amt} HP)!")
+        return True
+
     # --- tương tác trực tiếp (E / click chuột trái & phải) ---------------------------------
 
     def interact_nearest(self) -> bool:
@@ -1025,8 +1208,8 @@ class PixelWorld:
                 ex = max(18.0, min(self._world_width() - 18.0, self.player_x + side * (band_dx[band] + i * 22.0)))
                 self._actor_x[id(e)] = ex
                 actor_list.append((ex, e, "idle", -side, int(self.time * 2.5 + i) % 4))
-                inter.append(Interactable(ex, GROUND_Y, "npc", "Ra lệnh hộ vệ đánh", e.name, "bad",
-                                          self.app.act(lambda e=e: areas.command_attack(st, e)), e,
+                inter.append(Interactable(ex, GROUND_Y, "npc", "Đánh", e.name, "bad",
+                                          lambda e=e: self.basic_attack(e), e,
                                           alt_act=lambda e=e: self.app.modal(modals.person(e))))
 
         # Hai đầu con đường: cột ranh giới đi sang vùng kề bên
@@ -1210,14 +1393,34 @@ class PixelWorld:
         pulse = 0.5 + 0.5 * math.sin(self.time * 6.5)
         self._visible_npcs = []
         for ex, e, pose, eface, fr in ordered_actors:
-            sx = int(ex - cam)
+            anim = self.cfx.get(id(e))
+            sx = int(ex + anim.lunge_x + anim.knock_x - cam)
             if -40 <= sx <= VW + 40:
                 style = self.atlas.actor_style(st, e)
-                sp = self.atlas.actor_sprite(style, pose, fr, eface)
+                # Hoạt họa gục ngã đầy cảm xúc khi rơi vào trạng thái hấp hối (khụy gối -> đổ gục -> vòng nhịp tim)
+                fall_dy = 0
+                draw_pose = pose
+                if e.dying:
+                    if anim.fall_t < 0.42:
+                        draw_pose = "idle"
+                        fall_dy = int(7 * (anim.fall_t / 0.42))
+                    else:
+                        draw_pose = "dying"
+                        fall_dy = int(2 * (1.0 - min(1.0, (anim.fall_t - 0.42) / 0.58)))
+                    # Vòng nhịp tim đỏ-hổ phách nhấp nhô quanh nhân vật đang hấp hối
+                    hb = 0.5 + 0.5 * math.sin(self.time * 4.5 + id(e) % 7)
+                    hb_r = 11 + int(hb * 4)
+                    hb_s = pg.Surface((hb_r * 2 + 4, 12), pg.SRCALPHA)
+                    pg.draw.ellipse(hb_s, (220, 62, 62, int(65 + 70 * hb)), (2, 2, hb_r * 2, 8))
+                    pg.draw.ellipse(hb_s, (255, 168, 128, int(140 + 95 * hb)), (2, 2, hb_r * 2, 8), 1)
+                    sc.blit(hb_s, (sx - hb_r - 2, GROUND_Y - 5))
+                elif anim.attack_t > 0.0:
+                    draw_pose = "attack"
+                sp = self.atlas.actor_sprite(style, draw_pose, fr, eface)
                 sw, sh = sp.get_size()
                 is_sel = e is selected_ref
                 is_hov = (e is hovered_ref) and not is_sel
-                self._visible_npcs.append((ex, e, is_sel, is_hov))
+                self._visible_npcs.append((ex + anim.lunge_x + anim.knock_x, e, is_sel, is_hov))
                 if is_sel or is_hov:
                     if st.hostile(e):
                         rim_col = (255, 185, 185) if is_sel else (255, 130, 130)
@@ -1237,8 +1440,11 @@ class PixelWorld:
                     pg.draw.ellipse(ring_surf, (*rim_col, 245), (3, 3, ring_w, 4), 1)
                     sc.blit(ring_surf, (sx - ring_w // 2 - 3, GROUND_Y - 3))
                     out_sp = self._outline_sprite(sp, rim_col, aura_col)
-                    sc.blit(out_sp, (sx - sw // 2 - 2, GROUND_Y - sh + 1))
-                sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
+                    sc.blit(out_sp, (sx - sw // 2 - 2, GROUND_Y - sh + 1 + fall_dy))
+                sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3 + fall_dy))
+                if anim.hit_flash > 0.0:
+                    fl = self.cfx.flash_sprite(pg, sp)
+                    sc.blit(fl, (sx - sw // 2, GROUND_Y - sh + 3 + fall_dy))
                 if is_sel:
                     # Vài hạt sáng hào quang bay nhẹ quanh NPC đang chọn
                     for si in range(3):
@@ -1260,15 +1466,25 @@ class PixelWorld:
         pf8 = int(self.walk_anim) % 8
         fight_side = 1 if (self.player_x + 145 < self._world_width()) else -1
         for comp in st.companions():
-            cx = self._comp_x.get(id(comp), self.player_x - 28 * self.facing)
+            canim = self.cfx.get(id(comp))
+            cx = self._comp_x.get(id(comp), self.player_x - 28 * self.facing) + canim.lunge_x + canim.knock_x
             sx = int(cx - cam)
             if -36 <= sx <= VW + 36:
                 cstyle = self.atlas.actor_style(st, comp)
                 cface = fight_side if in_fight else self.facing
-                cpose = "walk" if (self.is_moving and not in_fight) else "idle"
+                if comp.dying:
+                    cpose = "dying"
+                elif canim.attack_t > 0.0:
+                    cpose = "attack"
+                elif self.is_moving and not in_fight:
+                    cpose = "walk"
+                else:
+                    cpose = "idle"
                 sp = self.atlas.actor_sprite(cstyle, cpose, pf8, cface)
                 sw, sh = sp.get_size()
                 sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
+                if canim.hit_flash > 0.0:
+                    sc.blit(self.cfx.flash_sprite(pg, sp), (sx - sw // 2, GROUND_Y - sh + 3))
                 # Chấm sao vàng biểu thị Bậc nâng cấp hộ vệ (II..IV) + thanh máu khi bị thương / giao tranh
                 tier = comp_mod.tier_of(comp)
                 if tier >= 2:
@@ -1285,17 +1501,20 @@ class PixelWorld:
                     pg.draw.rect(sc, PAL["green"], (hx, hy, max(1, int(bw * frac)), 2))
 
         # 8. Nhân vật chính (đi bộ Not Tonight 8 nhịp hoặc cưỡi ngựa Kingdom 8 nhịp phi!)
-        psx = int(self.player_x - cam)
+        panim = self.cfx.get(id(st.player))
+        psx = int(self.player_x + panim.lunge_x + panim.knock_x - cam)
         pstyle = self.atlas.actor_style(st, st.player)
         if st.vehicle is not None:
             vs = self.atlas.vehicle_sprite(st.vehicle.kind, pf8 if self.is_moving else 0, self.facing, pstyle)
             sw, sh = vs.get_size()
             sc.blit(vs, (psx - sw // 2, GROUND_Y - sh + 5))
         else:
-            ppose = "attack" if self.attack_pose_t > 0 else ("walk" if self.is_moving else "idle")
+            ppose = "attack" if (self.attack_pose_t > 0 or panim.attack_t > 0) else ("walk" if self.is_moving else "idle")
             sp = self.atlas.actor_sprite(pstyle, ppose, pf8, self.facing)
             sw, sh = sp.get_size()
             sc.blit(sp, (psx - sw // 2, GROUND_Y - sh + 3))
+            if panim.hit_flash > 0.0:
+                sc.blit(self.cfx.flash_sprite(pg, sp, (255, 190, 190)), (psx - sw // 2, GROUND_Y - sh + 3))
 
         # Mũi tên viền đậm nhấp nhô trên đầu vật thể không phải NPC (NPC đã có phím [E] nổi trên đầu)
         if self.nearest is not None and self.nearest.kind not in ("npc", "dying") and not self.app.modals and not in_fight:
@@ -1334,7 +1553,8 @@ class PixelWorld:
                 cs = self.atlas.coin_sprite(fc.denom, int(u * 12) % 4)
                 sc.blit(cs, (int(fx) - 5, int(fy) - 5))
 
-        # 10. Hiệu ứng giao tranh
+        # 10. Hiệu ứng giao tranh (lưỡi chém, đạn, sóng xung kích [Q], hào quang hồi máu [W], tia lửa)
+        self.cfx.draw_world_fx(pg, sc, cam, GROUND_Y, VW, VH)
         for tr in self.tracers:
             x0, x1 = int(tr.x0 - cam), int(tr.x1 - cam)
             y0, y1 = int(tr.y0), int(tr.y1)
@@ -1818,23 +2038,55 @@ class PixelWorld:
         else:
             self._draw_clean_footer(rect, cv)
 
+    def _draw_skill_bar(self, rect, cv, bottom_y: int) -> None:
+        """Thanh kỹ năng kiểu League of Legends: [J] Đánh thường (delay), [Q] Xung Kích, [W] Hồi Máu AoE."""
+        pg = self.pg
+        slots = [
+            ("J", "Đánh", self.cfx.atk_cd, self.cfx.atk_cd_max, "item", self.basic_attack, "skill:atk"),
+            ("Q", "Xung Kích", self.cfx.q_cd, self.cfx.q_cd_max, "accent", self.cast_skill_q, "skill:q"),
+            ("W", "Hồi Máu AoE", self.cfx.w_cd, self.cfx.w_cd_max, "good", self.cast_skill_w, "skill:w"),
+        ]
+        sw, sh, gap = 110, 38, 8
+        total_w = len(slots) * sw + (len(slots) - 1) * gap
+        x0 = rect.centerx - total_w // 2
+        y0 = bottom_y - sh
+        for idx, (hk, name, cd, cd_max, accent, fn, hit_lbl) in enumerate(slots):
+            sr = pg.Rect(x0 + idx * (sw + gap), y0, sw, sh)
+            ready = cd <= 0.0
+            bg = (22, 30, 42, 224) if (ready and cv.hover(sr)) else ((16, 22, 32, 212) if ready else (14, 16, 22, 200))
+            self._pill(cv, sr, bg, accent if ready else "line", 7)
+            if not ready and cd_max > 0.0:
+                frac = max(0.0, min(1.0, cd / cd_max))
+                ch = max(2, int(sr.h * frac))
+                ov = pg.Surface((sr.w - 2, ch), pg.SRCALPHA)
+                ov.fill((8, 10, 16, 150))
+                cv.surface.blit(ov, (sr.x + 1, sr.bottom - ch - 1))
+            # Phím tắt góc trái
+            kr = pg.Rect(sr.x + 5, sr.y + 6, 20, 20)
+            self._pill(cv, kr, (30, 38, 52, 230), accent if ready else "line", 4)
+            kw = cv.size_of(hk, 12, True)[0]
+            cv.text(hk, kr.centerx - kw // 2, kr.y + 2, accent if ready else "muted", 12, True)
+            cv.text(name, sr.x + 30, sr.y + 5, "title" if ready else "muted", 11, True)
+            sub = "Sẵn sàng" if ready else f"{cd:.1f}s"
+            cv.text(sub, sr.x + 30, sr.y + 21, accent if ready else "warn", 10, not ready)
+            cv.hit(sr, fn, hit_lbl)
+
     def _draw_clean_footer(self, rect, cv) -> None:
-        """Giữ mặt nước phản chiếu hoàn toàn trong trẻo kiểu Kingdom Two Crowns:
-        chỉ hiện 1 dòng tin mới nhất tự ẩn sau 4.5 giây + gợi ý phím mảnh sát mép đáy."""
+        """Giữ mặt nước phản chiếu trong trẻo: thanh kỹ năng LoL gọn ở đáy + 1 dòng tin tự ẩn."""
+        self._draw_skill_bar(rect, cv, rect.bottom - 24)
         if self._toast_t > 0 and self._toast_text:
             from game.ui.panels import log_color
             msg = self._toast_text if len(self._toast_text) <= 92 else self._toast_text[:91] + "…"
             tw = cv.size_of(msg, 13, True)[0] + 24
-            tr = self.pg.Rect(rect.centerx - tw // 2, rect.bottom - 52, tw, 26)
+            tr = self.pg.Rect(rect.centerx - tw // 2, rect.bottom - 94, tw, 26)
             self._pill(cv, tr, (12, 16, 24, 185), "line", 6)
             cv.text(msg, tr.x + 12, tr.y + 4, log_color(msg), 13, True)
-        hint = "A/D đi ngang · Shift chạy · [1-4] Chọn xu · [S/↓] Thả xu (dư tự thối) · [E] Tương tác · I/T/N/M Menu"
+        hint = "A/D đi · Shift chạy · [J] Đánh · [Q] Xung Kích · [W] Hồi Máu AoE · [E] Tương tác · [S/↓] Thả xu · I/T/N/M Menu"
         cv.text(hint, rect.x + 15, rect.bottom - 18, (8, 10, 14), 11)
         cv.text(hint, rect.x + 14, rect.bottom - 19, (180, 194, 210), 11)
 
     def _draw_combat_bar(self, rect, cv, st) -> None:
-        """Thanh chỉ huy giao tranh kiểu Kingdom Two Crowns: người chơi không tự đánh,
-        ra lệnh cho đoàn hộ vệ tấn công, thuyết phục, hoặc rút lui."""
+        """Thanh chỉ huy giao tranh thời gian thực + thanh kỹ năng LoL ([J]/[Q]/[W]) phía trên."""
         from game.ui import hub
         from game.ui.widgets import Btn
         pg = self.pg
@@ -1844,13 +2096,14 @@ class PixelWorld:
         guards = st.companions()
         max_g = st.data.settlements["max_companions"]
         w = min(rect.w - 32, 960)
-        h = 98
-        r = pg.Rect(rect.centerx - w // 2, rect.bottom - h - 14, w, h)
-        self._pill(cv, r, (24, 14, 16, 232), "bad", 10)
+        h = 92
+        r = pg.Rect(rect.centerx - w // 2, rect.bottom - h - 10, w, h)
+        self._draw_skill_bar(rect, cv, r.y - 6)
+        self._pill(cv, r, (24, 14, 16, 228), "bad", 10)
         e0 = foes[0]
-        g_info = f"Hộ vệ: {len(guards)}/{max_g}" if guards else "CHƯA CÓ HỘ VỆ — không thể tự tấn công!"
-        title = f"GIAO TRANH · {len(foes)} kẻ địch · {g_info} · Mục tiêu: {e0.name} ({e0.character.health}/{e0.character.health_max} HP)"
-        cv.text(title, r.x + 16, r.y + 10, "bad" if not guards else "title", 14, True)
+        g_info = f"Hộ vệ: {len(guards)}/{max_g}" if guards else "Chiến đấu trực tiếp ([J]/[Q]/[W])"
+        title = f"GIAO TRANH THỜI GIAN THỰC · {len(foes)} kẻ địch · {g_info} · {e0.name} ({e0.character.health}/{e0.character.health_max} HP)"
+        cv.text(title, r.x + 16, r.y + 9, "title", 14, True)
 
         btns = [
             Btn("Ra lệnh hộ vệ đánh", self.app.act(lambda e=e0: areas.command_attack(st, e)),
@@ -1864,7 +2117,7 @@ class PixelWorld:
             Btn("Bỏ chạy sang khu khác", lambda: self._flee_clean(st)),
         ]
         bx = r.x + 16
-        by = r.y + 42
+        by = r.y + 40
         for b in btns:
             bw = b.width(cv)
             if bx + bw > r.right - 12:
