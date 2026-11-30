@@ -1,14 +1,13 @@
-"""Tài nguyên & sprite pixel art chuẩn phong cách Kingdom Two Crowns cho Việt Nam 1858–1975.
-
-- 7 nền panorama địa hình (480×198, ghép đối xứng 960×198 liền mạch ngang) + banner mở đầu (480×270)
-  + 4 công trình kiến trúc Việt Nam tách nền trong suốt (`bld_camp`, `bld_tavern`, `bld_base`, `bld_settlement`)
-  tạo bằng Gemini và chuẩn hóa bảng màu 16-bit.
-- Sprite nhân vật (28×34, khăn/áo choàng bay, 6 frame bước đi), thú cưỡi & xe (54×42, ngựa phi 6 frame),
-  thú dữ và biểu tượng HUD pixel (đồng tiền, trái tim, vương miện) lưu đệm Surface 1 lần, 0 cấp phát ở 60 FPS.
+"""Hệ thống tài nguyên & sprite pixel art kết hợp:
+- Tạo hình nhân vật phong cách **Not Tonight** (dáng cao thanh mảnh, đổ bóng khối màu không viền đen cứng,
+  tay chân rời vung vẩy mượt mà theo 8 nhịp đi/chạy, 4 nhịp thở, 4 nhịp đánh/bắn, khăn/áo choàng bay).
+- Thú cưỡi & công trình phong cách **Kingdom Two Crowns** (ngựa dáng thanh 64×48 phi 8 nhịp,
+  túi tiền vàng góc phải, 7 nền địa hình Việt Nam khâu liền mạch không mối nối, 4 công trình tách nền Gemini).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,56 +15,61 @@ from typing import Any
 from game.paths import assets_dir
 
 PAL = {
-    "outline": (16, 14, 20),
-    "skin": (224, 180, 140),
-    "skin_s": (182, 134, 96),
-    "hair": (24, 20, 22),
+    "outline": (18, 16, 22),
+    "skin_h": (240, 198, 160),
+    "skin": (222, 174, 134),
+    "skin_s": (176, 126, 88),
+    "hair": (26, 22, 26),
+    "hair_h": (56, 48, 54),
     "hat_straw": (214, 184, 114),
-    "hat_straw_h": (240, 214, 146),
-    "hat_straw_s": (154, 122, 66),
-    "indigo": (42, 60, 96),
-    "indigo_h": (72, 98, 146),
-    "indigo_s": (24, 34, 58),
-    "brown": (112, 76, 48),
-    "brown_h": (152, 108, 68),
-    "brown_s": (68, 44, 28),
-    "horse": (128, 76, 44),
-    "horse_h": (168, 108, 64),
-    "horse_s": (78, 44, 24),
-    "khaki": (158, 140, 96),
-    "khaki_h": (192, 174, 128),
-    "khaki_s": (108, 94, 62),
-    "olive": (76, 98, 60),
-    "olive_h": (112, 138, 86),
-    "olive_s": (46, 62, 36),
-    "crimson": (178, 46, 44),
-    "crimson_h": (224, 82, 70),
-    "crimson_s": (112, 26, 28),
-    "gold": (236, 190, 74),
-    "gold_h": (254, 232, 136),
-    "gold_s": (164, 120, 36),
-    "teal": (52, 138, 152),
-    "teal_h": (88, 182, 194),
-    "teal_s": (30, 86, 98),
+    "hat_straw_h": (244, 220, 154),
+    "hat_straw_s": (150, 120, 66),
+    "indigo": (44, 66, 104),
+    "indigo_h": (78, 108, 158),
+    "indigo_s": (26, 38, 66),
+    "brown": (118, 78, 48),
+    "brown_h": (160, 114, 72),
+    "brown_s": (72, 46, 28),
+    "khaki": (162, 144, 98),
+    "khaki_h": (198, 180, 132),
+    "khaki_s": (110, 96, 62),
+    "olive": (76, 102, 62),
+    "olive_h": (114, 146, 88),
+    "olive_s": (46, 64, 38),
+    "crimson": (178, 44, 46),
+    "crimson_h": (226, 84, 72),
+    "crimson_s": (112, 24, 30),
+    "gold": (236, 192, 74),
+    "gold_h": (254, 236, 142),
+    "gold_s": (164, 120, 34),
+    "teal": (52, 142, 156),
+    "teal_h": (90, 188, 200),
+    "teal_s": (28, 86, 98),
     "wood": (116, 78, 44),
-    "wood_h": (158, 112, 68),
+    "wood_h": (160, 114, 70),
     "wood_s": (70, 44, 24),
     "thatch": (182, 148, 86),
-    "thatch_s": (124, 96, 50),
-    "tile_red": (152, 64, 48),
     "stone": (118, 122, 128),
-    "stone_h": (160, 164, 170),
-    "stone_s": (70, 74, 82),
-    "steel": (178, 188, 200),
-    "steel_s": (106, 116, 128),
-    "lantern": (255, 198, 86),
-    "lantern_r": (238, 78, 46),
+    "stone_h": (164, 168, 176),
+    "stone_s": (68, 72, 82),
+    "steel": (184, 194, 206),
+    "steel_s": (106, 118, 132),
     "fire": (255, 164, 52),
-    "fire_h": (255, 236, 132),
+    "fire_h": (255, 238, 138),
     "purple": (178, 108, 230),
-    "green": (78, 148, 70),
-    "green_s": (42, 92, 40),
+    "green": (78, 152, 72),
     "white": (242, 240, 232),
+    "pants_dark": (36, 38, 48),
+    "pants_mid": (58, 56, 64),
+    "pants_brown": (64, 48, 38),
+    "boot": (30, 24, 24),
+    # Ngựa sáng xám-bạc & ngựa hồng đặc trưng Kingdom Two Crowns
+    "horse_w_h": (236, 234, 230),
+    "horse_w": (196, 196, 202),
+    "horse_w_s": (136, 140, 152),
+    "horse_b_h": (176, 116, 70),
+    "horse_b": (132, 78, 44),
+    "horse_b_s": (82, 46, 26),
 }
 
 BIOME_FALLBACK_COLORS = {
@@ -93,8 +97,10 @@ class ActorStyle:
     tunic: tuple[int, int, int]
     tunic_h: tuple[int, int, int]
     tunic_s: tuple[int, int, int]
+    pants: tuple[int, int, int]
     cloak: tuple[int, int, int] | None
-    hat: str           # non_la | kepi | pith | helmet | bandana | crown | none
+    hair_col: tuple[int, int, int]
+    hat: str           # non_la | kepi | pith | helmet | bandana | crown | bun | none
     female: bool
     weapon: str        # none | blade | spear | rifle | pistol | bow
     shield: bool
@@ -102,7 +108,7 @@ class ActorStyle:
 
 
 class PixelAtlas:
-    """Kho lưu đệm toàn bộ ảnh nền, công trình Gemini và sprite pixel động."""
+    """Kho lưu đệm toàn bộ ảnh nền, công trình và sprite hoạt họa 8 frame (0 cấp phát ở 60 FPS)."""
 
     def __init__(self, pg, headless: bool = False):
         self.pg = pg
@@ -118,6 +124,7 @@ class PixelAtlas:
         self._props: dict[tuple, Any] = {}
         self._glows: dict[tuple, Any] = {}
         self._icons: dict[str, Any] = {}
+        self._pouches: dict[int, Any] = {}
 
     def _surf(self, w: int, h: int, alpha: bool = True):
         s = self.pg.Surface((w, h), self.pg.SRCALPHA if alpha else 0)
@@ -125,7 +132,7 @@ class PixelAtlas:
             return s.convert_alpha() if alpha else s.convert()
         return s
 
-    # --- nền panorama & banner ---------------------------------------------------------------
+    # --- nền panorama khâu mềm liền mạch & banner -------------------------------------------
 
     def banner(self):
         if not self._banner_loaded:
@@ -140,7 +147,7 @@ class PixelAtlas:
         return self._banner
 
     def biome_bg(self, biome: str):
-        """Nền panorama 960×198 liền mạch ngang (ghép [ảnh, lật ngang]) cho `biome`."""
+        """Nền panorama liền mạch ngang (khâu chuyển mượt 48px để không bị vết đối xứng gương)."""
         key = "urban" if biome == "urban_open" else biome
         if key in self._bgs:
             return self._bgs[key]
@@ -154,10 +161,24 @@ class PixelAtlas:
                 base = None
         if base is None:
             base = self._procedural_bg(key)
+        # Tạo vòng lặp ngang 480px mượt bằng hòa trộn 48px mép trái-phải (không bị gương Rorschach!)
         bw, bh = base.get_size()
-        tiled = self._surf(bw * 2, bh, alpha=False)
-        tiled.blit(base, (0, 0))
-        tiled.blit(self.pg.transform.flip(base, True, False), (bw, 0))
+        blend = min(48, bw // 6)
+        loop_w = bw - blend
+        seamless = self._surf(loop_w, bh, alpha=False)
+        seamless.blit(base, (0, 0), (0, 0, loop_w, bh))
+        col_surf = self.pg.Surface((1, bh), self.pg.SRCALPHA)
+        for i in range(blend):
+            t = (1.0 - math.cos(math.pi * (i + 1) / (blend + 1))) * 0.5
+            alpha = int(round(t * 255))
+            col_surf.fill((0, 0, 0, 0))
+            col_surf.blit(base, (0, 0), (loop_w + i, 0, 1, bh))
+            col_surf.set_alpha(255 - alpha)
+            seamless.blit(col_surf, (i, 0))
+        # Nhân đôi thành bề rộng 2*loop_w để blit nhanh trong 1-2 lần
+        tiled = self._surf(loop_w * 2, bh, alpha=False)
+        tiled.blit(seamless, (0, 0))
+        tiled.blit(seamless, (loop_w, 0))
         self._bgs[key] = tiled
         return tiled
 
@@ -169,7 +190,6 @@ class PixelAtlas:
             t = y / 165.0
             c = tuple(int(sky_top[i] + (sky_bot[i] - sky_top[i]) * t) for i in range(3))
             pg.draw.line(s, c, (0, y), (480, y))
-        import math
         far = tuple(max(0, int(hill_col[i] * 0.8 + sky_bot[i] * 0.2)) for i in range(3))
         for x in range(0, 480, 2):
             h = int(34 + 22 * math.sin(x * 0.025) + 12 * math.cos(x * 0.06))
@@ -181,10 +201,9 @@ class PixelAtlas:
         pg.draw.rect(s, (36, 54, 32), (0, 192, 480, 6))
         return s
 
-    # --- ánh sáng đèn lồng / lửa trại -------------------------------------------------------
+    # --- ánh sáng mềm & biểu tượng HUD Kingdom ----------------------------------------------
 
     def glow(self, radius: int, color: tuple[int, int, int], alpha: int = 95):
-        """Quầng sáng mềm cho BLEND_RGB_ADD: tô RGB suy giảm mượt trên nền đen (0,0,0)."""
         key = (radius, color, alpha)
         s = self._glows.get(key)
         if s is not None:
@@ -202,7 +221,27 @@ class PixelAtlas:
         self._glows[key] = s
         return s
 
-    # --- biểu tượng pixel HUD kiểu Kingdom (14×14) ------------------------------------------
+    def coin_pouch(self, coins: int):
+        """Túi tiền vàng góc phải kiểu Kingdom Two Crowns (đầy lên theo số quan tiền)."""
+        level = 0 if coins <= 0 else min(6, 1 + coins // 15)
+        s = self._pouches.get(level)
+        if s is not None:
+            return s
+        pg = self.pg
+        s = self._surf(34, 38, alpha=True)
+        # Miệng túi & thân vải bố bán trong suốt để thấy đồng tiền vàng bên trong
+        pg.draw.polygon(s, (112, 92, 66, 220), [(11, 4), (23, 4), (20, 11), (14, 11)])
+        pg.draw.ellipse(s, (92, 74, 52, 215), (5, 10, 24, 26))
+        pg.draw.ellipse(s, (148, 124, 92, 230), (6, 11, 22, 24), 2)
+        pg.draw.line(s, PAL["gold_s"], (11, 10), (23, 10), 2)
+        # Đồng tiền vàng xếp chồng bên trong túi
+        slots = [(12, 29), (20, 29), (16, 26), (11, 23), (21, 23), (16, 19)]
+        for cx, cy in slots[:level]:
+            pg.draw.circle(s, PAL["gold_s"], (cx, cy), 4)
+            pg.draw.circle(s, PAL["gold"], (cx, cy), 3)
+            pg.draw.rect(s, PAL["gold_h"], (cx - 1, cy - 2, 2, 1))
+        self._pouches[level] = s
+        return s
 
     def icon(self, kind: str):
         s = self._icons.get(kind)
@@ -212,18 +251,17 @@ class PixelAtlas:
         s = self._surf(16, 16, alpha=True)
         O = PAL["outline"]
         if kind == "coin":
-            pg.draw.circle(s, O, (8, 8), 7)
-            pg.draw.circle(s, PAL["gold"], (8, 8), 6)
-            pg.draw.circle(s, PAL["gold_h"], (7, 7), 4)
-            pg.draw.rect(s, PAL["gold_s"], (6, 6, 4, 4))  # lỗ vuông đồng tiền cổ Việt Nam!
+            pg.draw.circle(s, PAL["gold_s"], (8, 8), 6)
+            pg.draw.circle(s, PAL["gold"], (8, 8), 5)
+            pg.draw.circle(s, PAL["gold_h"], (7, 7), 3)
+            pg.draw.rect(s, PAL["gold_s"], (6, 6, 4, 4))
         elif kind == "heart":
-            pg.draw.polygon(s, O, [(8, 14), (2, 7), (4, 3), (8, 5), (12, 3), (14, 7)])
+            pg.draw.polygon(s, PAL["crimson_s"], [(8, 14), (2, 7), (4, 3), (8, 5), (12, 3), (14, 7)])
             pg.draw.polygon(s, PAL["crimson_h"], [(8, 12), (3, 7), (5, 4), (8, 6), (11, 4), (13, 7)])
             pg.draw.rect(s, PAL["white"], (5, 5, 2, 2))
         elif kind == "crown":
-            pg.draw.polygon(s, O, [(2, 13), (1, 5), (5, 8), (8, 3), (11, 8), (15, 5), (14, 13)])
+            pg.draw.polygon(s, PAL["gold_s"], [(2, 13), (1, 5), (5, 8), (8, 3), (11, 8), (15, 5), (14, 13)])
             pg.draw.polygon(s, PAL["gold"], [(3, 12), (2, 6), (5, 9), (8, 4), (11, 9), (14, 6), (13, 12)])
-            pg.draw.rect(s, PAL["crimson_h"], (7, 9, 2, 2))
         elif kind == "sword":
             pg.draw.line(s, O, (3, 13), (13, 3), 4)
             pg.draw.line(s, PAL["steel"], (4, 12), (12, 4), 2)
@@ -231,7 +269,7 @@ class PixelAtlas:
         self._icons[kind] = s
         return s
 
-    # --- phân loại ngoại hình từ Actor thật -------------------------------------------------
+    # --- phân loại ngoại hình NPC đa dạng theo thời kỳ & vai trò ----------------------------
 
     def actor_style(self, state, actor) -> ActorStyle:
         c = actor.character
@@ -246,8 +284,8 @@ class PixelAtlas:
                 body = "bear"
             else:
                 body = "hound"
-            return ActorStyle(body, PAL["brown"], PAL["brown_h"], PAL["brown_s"], None, "none", False, "none", False,
-                              "bad" if state.hostile(actor) else "")
+            return ActorStyle(body, PAL["brown"], PAL["brown_h"], PAL["brown_s"], PAL["pants_dark"],
+                              None, PAL["hair"], "none", False, "none", False, "bad" if state.hostile(actor) else "")
 
         from game import camps, eras
         year = eras.current_year(state.data)
@@ -258,6 +296,8 @@ class PixelAtlas:
         companion = bool(getattr(actor, "companion", False)) or (actor in state.allies)
 
         cloak = None
+        pants = PAL["pants_dark"]
+        hair_col = PAL["hair"]
         if actor.is_player:
             if year < 1886:
                 tunic = (PAL["indigo"], PAL["indigo_h"], PAL["indigo_s"])
@@ -276,7 +316,7 @@ class PixelAtlas:
                 if "mu_sat" in aid or "giap" in aid:
                     hat = "helmet"
                 elif "ao_toi" in aid:
-                    tunic = (PAL["thatch"], PAL["gold"], PAL["thatch_s"])
+                    tunic = (PAL["thatch"], PAL["gold"], PAL["brown_s"])
             aura = "gold"
         elif famous:
             tunic = (PAL["crimson"], PAL["crimson_h"], PAL["crimson_s"])
@@ -291,17 +331,21 @@ class PixelAtlas:
         elif role == camps.MERCHANT:
             tunic = (PAL["gold_s"], PAL["gold"], PAL["brown_s"])
             cloak = PAL["brown"]
+            pants = PAL["pants_brown"]
             hat = "non_la"
             aura = ""
         elif role == camps.GUARD or "linh" in kind or "quan" in kind or "bo_doi" in kind:
             if "phap" in kind or "tay" in kind or "le_duong" in kind or "khoxanh" in kind:
                 tunic = (PAL["khaki"], PAL["khaki_h"], PAL["khaki_s"])
+                pants = PAL["khaki_s"]
                 hat = "kepi"
             elif "nhat" in kind:
                 tunic = (PAL["khaki_s"], PAL["khaki"], PAL["brown_s"])
+                pants = PAL["brown_s"]
                 hat = "kepi"
             elif year >= 1945:
                 tunic = (PAL["olive"], PAL["olive_h"], PAL["olive_s"])
+                pants = PAL["olive_s"]
                 hat = "pith"
             else:
                 tunic = (PAL["crimson_s"], PAL["crimson"], PAL["outline"])
@@ -314,14 +358,20 @@ class PixelAtlas:
             hat = "bandana"
             aura = "bad"
         else:
-            pal_pick = hash(actor.name) % 3
+            hval = abs(hash(actor.name))
+            pal_pick = hval % 4
             if pal_pick == 0:
                 tunic = (PAL["brown"], PAL["brown_h"], PAL["brown_s"])
+                pants = PAL["pants_brown"]
             elif pal_pick == 1:
                 tunic = (PAL["indigo"], PAL["indigo_h"], PAL["indigo_s"])
-            else:
+            elif pal_pick == 2:
                 tunic = (PAL["olive"], PAL["olive_h"], PAL["olive_s"])
-            hat = "non_la"
+                pants = PAL["pants_mid"]
+            else:
+                tunic = (PAL["teal_s"], PAL["teal"], PAL["indigo_s"])
+            # Đa dạng kiểu đầu kiểu Not Tonight: nón lá, búi tóc, hoặc đầu trần lộ tóc
+            hat = ("non_la", "non_la", "bun" if female else "none", "none")[hval % 4]
             aura = ""
 
         wpn = c.weapon
@@ -337,275 +387,335 @@ class PixelAtlas:
                 wkind = "blade"
 
         shield = c.shield is not None and c.shield.usable
-        return ActorStyle("human", tunic[0], tunic[1], tunic[2], cloak, hat, female, wkind, shield, aura)
+        return ActorStyle("human", tunic[0], tunic[1], tunic[2], pants, cloak, hair_col, hat, female, wkind, shield, aura)
 
-    # --- sprite nhân vật (28×34, dáng thanh thoát kiểu Kingdom + khăn/áo choàng bay) --------
+    # --- TẠO HÌNH NHÂN VẬT PHONG CÁCH NOT TONIGHT (28×44, cao thanh mảnh, 8 nhịp mượt) -----
 
     def actor_sprite(self, style: ActorStyle, pose: str = "idle", frame: int = 0, facing: int = 1):
-        key = (style, pose, frame % 6, 1 if facing >= 0 else -1)
+        nf = 8 if pose == "walk" else 4
+        key = (style, pose, frame % nf, 1 if facing >= 0 else -1)
         surf = self._sprites.get(key)
         if surf is not None:
             return surf
         if style.body == "human":
-            base = self._draw_human(style, pose, frame % 6)
+            base = self._draw_human_not_tonight(style, pose, frame % nf)
         else:
             base = self._draw_beast(style.body, pose, frame % 4)
         if facing < 0:
             base = self.pg.transform.flip(base, True, False)
-        if len(self._sprites) > 1500:
+        if len(self._sprites) > 2000:
             self._sprites.clear()
         self._sprites[key] = base
         return base
 
-    def _draw_human(self, st: ActorStyle, pose: str, frame: int):
+    def _draw_human_not_tonight(self, st: ActorStyle, pose: str, frame: int):
+        """Dáng cao thanh mảnh kiểu Not Tonight: không viền đen dày, đổ bóng khối màu,
+        tay chân tách lớp vung đối nhịp mượt qua 8 frame đi bộ & 4 frame thở."""
         pg = self.pg
-        w, h = 28, 34
+        w, h = 30, 44
         s = self._surf(w, h, alpha=True)
-        O = PAL["outline"]
-        bob = 1 if (pose == "walk" and frame in (1, 4)) or (pose == "idle" and frame >= 3) else 0
-        lunge = 3 if pose == "attack" else 0
 
         if pose in ("dying", "dead"):
-            pg.draw.ellipse(s, (0, 0, 0, 85), (4, 28, 20, 5))
-            pg.draw.rect(s, O, (5, 24, 15, 6))
-            pg.draw.rect(s, st.tunic, (6, 25, 13, 4))
-            pg.draw.rect(s, PAL["skin"], (18, 24, 4, 4))
+            pg.draw.ellipse(s, (0, 0, 0, 80), (4, 38, 22, 4))
+            pg.draw.rect(s, st.pants, (5, 35, 10, 4))
+            pg.draw.rect(s, st.tunic, (13, 34, 10, 5))
+            pg.draw.rect(s, st.tunic_h, (15, 34, 7, 2))
+            pg.draw.rect(s, PAL["skin"], (22, 34, 4, 4))
             if pose == "dying":
-                pg.draw.rect(s, PAL["crimson_h"], (12, 22, 2, 2))
+                pg.draw.rect(s, PAL["crimson_h"], (17, 32, 2, 2))
             return s
 
-        cx = 12 + lunge
+        # Nhịp nhún người & vung chân tay 8 frame mượt
+        if pose == "walk":
+            bob = (0, -1, -2, -1, 0, -1, -2, -1)[frame]
+            # Chân trước/sau bước sải dài tự nhiên (x_offset, lift_y)
+            f_leg = ((4, 0), (3, 0), (1, 0), (-1, 0), (-4, 0), (-3, -2), (0, -2), (3, -1))[frame]
+            b_leg = ((-4, 0), (-3, -2), (0, -2), (3, -1), (4, 0), (3, 0), (1, 0), (-1, 0))[frame]
+            f_arm = (-3, -2, 0, 2, 3, 2, 0, -2)[frame]
+            b_arm = (3, 2, 0, -2, -3, -2, 0, 2)[frame]
+            cloak_s = (2, 4, 5, 4, 3, 5, 6, 4)[frame]
+        elif pose == "attack":
+            bob = (0, -1, 0, 0)[frame]
+            f_leg = ((3, 0), (5, 0), (4, 0), (2, 0))[frame]
+            b_leg = ((-2, 0), (-4, 0), (-3, 0), (-1, 0))[frame]
+            f_arm = (-2, 5, 6, 2)[frame]
+            b_arm = (2, -2, -2, 0)[frame]
+            cloak_s = (1, 5, 4, 2)[frame]
+        else:  # idle 4-frame thở nhẹ + áo choàng lay gió
+            bob = (0, 0, 1, 0)[frame]
+            f_leg = (1, 0)
+            b_leg = (-2, 0)
+            f_arm = 0
+            b_arm = 0
+            cloak_s = (0, 1, 2, 1)[frame]
+
+        cx = 14 + (2 if (pose == "attack" and frame in (1, 2)) else 0)
+        foot_y = 41
+        hip_y = 28 + bob
+        sh_y = 16 + bob
+        head_y = 9 + bob
+
         # Bóng đất mềm
-        pg.draw.ellipse(s, (0, 0, 0, 95), (cx - 6, 30, 13, 4))
+        pg.draw.ellipse(s, (0, 0, 0, 88), (cx - 6, 40, 13, 4))
 
-        # Khăn / áo choàng bay phía sau (đặc trưng nhân vật Kingdom Two Crowns!)
+        # 1. Áo choàng / khăn bay phía sau (màu mềm, không viền đen)
         if st.cloak is not None:
-            flap = (1, 3, 4, 2, 4, 3)[frame] if pose == "walk" else (0, 0, 1, 1, 1, 0)[frame]
-            pg.draw.polygon(s, O, [(cx - 3, 14 + bob), (cx - 7 - flap, 24 + bob), (cx - 2, 26 + bob)])
-            pg.draw.polygon(s, st.cloak, [(cx - 3, 15 + bob), (cx - 6 - flap, 23 + bob), (cx - 2, 25 + bob)])
+            pg.draw.polygon(s, st.cloak, [
+                (cx - 2, sh_y + 1),
+                (cx - 5 - cloak_s, hip_y + 7),
+                (cx - 1 - cloak_s // 2, hip_y + 8),
+                (cx, sh_y + 6),
+            ])
 
-        # 6-frame bước đi uyển chuyển
-        leg_a = (-3, -1, 1, 3, 1, -1)[frame] if pose == "walk" else 0
-        leg_b = (3, 1, -1, -3, -1, 1)[frame] if pose == "walk" else 0
-        pg.draw.rect(s, O, (cx - 3 + leg_a, 24, 3, 8))
-        pg.draw.rect(s, st.tunic_s, (cx - 2 + leg_a, 24, 2, 7))
-        pg.draw.rect(s, O, (cx + 1 + leg_b, 24, 3, 8))
-        pg.draw.rect(s, st.tunic_s, (cx + 1 + leg_b, 24, 2, 7))
+        # 2. Tay sau (mảnh 2px kiểu Not Tonight)
+        pg.draw.line(s, st.tunic_s, (cx - 2, sh_y + 2), (cx - 2 + b_arm, sh_y + 10), 2)
+        pg.draw.rect(s, PAL["skin_s"], (cx - 3 + b_arm, sh_y + 10, 2, 3))
 
-        # Thân áo dài / áo bà ba có đổ bóng 3 sắc độ
-        body_y = 14 + bob
-        skirt = 2 if st.female else 0
-        pg.draw.rect(s, O, (cx - 4, body_y, 9, 11 + skirt))
-        pg.draw.rect(s, st.tunic, (cx - 3, body_y + 1, 7, 9 + skirt))
-        pg.draw.rect(s, st.tunic_h, (cx - 1, body_y + 1, 3, 7))
-        pg.draw.rect(s, st.tunic_s, (cx - 3, body_y + 1, 2, 9 + skirt))
-        # Đai lưng
-        pg.draw.rect(s, PAL["gold"] if st.aura == "gold" else PAL["brown_s"], (cx - 3, body_y + 7, 7, 2))
+        # 3. Chân sau (dài thanh mảnh 2px + giày)
+        blx, bly = cx + b_leg[0], foot_y + b_leg[1]
+        knee_bx = (cx - 1 + blx) // 2 + (1 if pose == "walk" else 0)
+        knee_by = (hip_y + bly) // 2
+        pants_s = tuple(max(0, v - 14) for v in st.pants)
+        pg.draw.line(s, pants_s, (cx - 1, hip_y), (knee_bx, knee_by), 2)
+        pg.draw.line(s, pants_s, (knee_bx, knee_by), (blx, bly - 2), 2)
+        pg.draw.rect(s, PAL["boot"], (blx - 1, bly - 2, 4, 2))
 
+        # 4. Chân trước (sáng hơn tạo chiều sâu 2 chân)
+        flx, fly = cx + f_leg[0], foot_y + f_leg[1]
+        knee_fx = (cx + 1 + flx) // 2 + (1 if pose == "walk" else 0)
+        knee_fy = (hip_y + fly) // 2
+        pg.draw.line(s, st.pants, (cx + 1, hip_y), (knee_fx, knee_fy), 2)
+        pg.draw.line(s, st.pants, (knee_fx, knee_fy), (flx, fly - 2), 2)
+        pg.draw.rect(s, PAL["boot"], (flx - 1, fly - 2, 4, 2))
+
+        # 5. Thân trên thanh mảnh (vai -> eo -> vạt áo) theo dáng Not Tonight
+        torso_w = 6 if st.female else 7
+        tx = cx - torso_w // 2
+        # Vạt áo dài cho nữ hoặc áo bà ba/quân phục
+        skirt = 4 if st.female else 1
+        pg.draw.rect(s, st.tunic_s, (tx, sh_y, 2, 13 + skirt))
+        pg.draw.rect(s, st.tunic, (tx + 2, sh_y, torso_w - 3, 13 + skirt))
+        pg.draw.rect(s, st.tunic_h, (tx + torso_w - 2, sh_y, 2, 11 + skirt))
+        # Cổ áo chữ V / nút sáng nhỏ + đai lưng
+        pg.draw.rect(s, PAL["white"], (cx, sh_y, 2, 2))
+        pg.draw.rect(s, PAL["gold"] if st.aura == "gold" else st.tunic_s, (tx, sh_y + 9, torso_w, 2))
+
+        # Khiên (nếu có)
         if st.shield:
-            pg.draw.rect(s, O, (cx - 6, body_y + 2, 4, 9))
-            pg.draw.rect(s, PAL["wood_h"], (cx - 5, body_y + 3, 2, 7))
+            pg.draw.rect(s, PAL["wood_s"], (cx - 5, sh_y + 3, 4, 9))
+            pg.draw.rect(s, PAL["wood_h"], (cx - 4, sh_y + 4, 2, 7))
 
-        # Đầu + tóc
-        head_y = 7 + bob
-        pg.draw.rect(s, O, (cx - 3, head_y, 7, 7))
-        pg.draw.rect(s, PAL["skin"], (cx - 2, head_y + 1, 5, 5))
-        pg.draw.rect(s, PAL["skin_s"], (cx - 2, head_y + 4, 2, 2))
-        pg.draw.rect(s, PAL["hair"], (cx - 2, head_y + 1, 2, 3))
+        # 6. Cổ & Đầu thanh thoát kiểu Not Tonight (5×6, đổ bóng mặt mềm, không đóng hộp đen)
+        pg.draw.rect(s, PAL["skin_s"], (cx - 1, sh_y - 2, 2, 2))
+        pg.draw.rect(s, PAL["skin_s"], (cx - 2, head_y, 2, 6))
+        pg.draw.rect(s, PAL["skin"], (cx, head_y, 2, 6))
+        pg.draw.rect(s, PAL["skin_h"], (cx + 2, head_y + 1, 1, 4))
+        # Tóc (nhiều kiểu tự nhiên)
+        pg.draw.rect(s, st.hair_col, (cx - 3, head_y - 1, 5, 2))
+        pg.draw.rect(s, st.hair_col, (cx - 3, head_y + 1, 2, 4))
         if st.female:
-            pg.draw.rect(s, PAL["hair"], (cx - 4, head_y + 3, 2, 6))
-        pg.draw.rect(s, O, (cx + 2, head_y + 3, 1, 1))
+            # Tóc dài thướt tha kiểu Not Tonight (như hình Mylama!)
+            sway_h = 1 if pose == "walk" and frame % 2 else 0
+            pg.draw.rect(s, st.hair_col, (cx - 4 - sway_h, head_y + 2, 2, 9))
+            pg.draw.rect(s, PAL["hair_h"], (cx - 2, head_y, 1, 3))
+        elif st.hat == "bun":
+            pg.draw.rect(s, st.hair_col, (cx - 4, head_y, 2, 3))
 
-        # Mũ / nón lá có highlight sáng mép trên
+        # Mũ / nón lịch sử tinh tế (không viền đen dày)
         if st.hat == "non_la":
-            pg.draw.polygon(s, O, [(cx, head_y - 5), (cx - 8, head_y + 2), (cx + 8, head_y + 2)])
-            pg.draw.polygon(s, PAL["hat_straw"], [(cx, head_y - 4), (cx - 6, head_y + 1), (cx + 6, head_y + 1)])
-            pg.draw.line(s, PAL["hat_straw_h"], (cx, head_y - 3), (cx + 5, head_y))
-            pg.draw.line(s, PAL["hat_straw_s"], (cx - 6, head_y + 1), (cx + 6, head_y + 1))
+            pg.draw.polygon(s, PAL["hat_straw_s"], [(cx, head_y - 4), (cx - 7, head_y + 1), (cx + 7, head_y + 1)])
+            pg.draw.polygon(s, PAL["hat_straw"], [(cx, head_y - 4), (cx - 4, head_y + 1), (cx + 7, head_y + 1)])
+            pg.draw.line(s, PAL["hat_straw_h"], (cx, head_y - 3), (cx + 6, head_y))
         elif st.hat == "kepi":
-            pg.draw.rect(s, O, (cx - 3, head_y - 3, 7, 4))
-            pg.draw.rect(s, st.tunic_h, (cx - 2, head_y - 2, 5, 3))
-            pg.draw.rect(s, O, (cx + 2, head_y, 4, 1))
+            pg.draw.rect(s, st.tunic_s, (cx - 3, head_y - 3, 6, 3))
+            pg.draw.rect(s, st.tunic_h, (cx - 1, head_y - 3, 4, 2))
+            pg.draw.rect(s, PAL["outline"], (cx + 2, head_y - 1, 3, 1))
         elif st.hat == "pith":
-            pg.draw.ellipse(s, O, (cx - 5, head_y - 3, 11, 5))
-            pg.draw.ellipse(s, PAL["olive_h"], (cx - 4, head_y - 2, 9, 3))
+            pg.draw.ellipse(s, PAL["olive_s"], (cx - 5, head_y - 3, 10, 4))
+            pg.draw.ellipse(s, PAL["olive_h"], (cx - 3, head_y - 3, 8, 3))
         elif st.hat == "helmet":
-            pg.draw.ellipse(s, O, (cx - 4, head_y - 3, 9, 6))
-            pg.draw.ellipse(s, PAL["steel"], (cx - 3, head_y - 2, 7, 4))
-            pg.draw.rect(s, PAL["white"], (cx + 1, head_y - 1, 2, 1))
+            pg.draw.ellipse(s, PAL["steel_s"], (cx - 4, head_y - 3, 8, 5))
+            pg.draw.ellipse(s, PAL["steel"], (cx - 2, head_y - 3, 6, 4))
+            pg.draw.rect(s, PAL["white"], (cx + 1, head_y - 2, 2, 1))
         elif st.hat == "bandana":
-            pg.draw.rect(s, PAL["crimson_h"], (cx - 3, head_y + 1, 6, 2))
-            pg.draw.rect(s, PAL["crimson"], (cx - 6, head_y + 2, 3, 2))
+            pg.draw.rect(s, PAL["crimson_h"], (cx - 3, head_y, 6, 2))
+            pg.draw.rect(s, PAL["crimson"], (cx - 6, head_y + 1, 3, 2))
         elif st.hat == "crown":
-            pg.draw.rect(s, O, (cx - 4, head_y - 4, 9, 5))
-            pg.draw.rect(s, PAL["gold"], (cx - 3, head_y - 3, 7, 4))
+            pg.draw.rect(s, PAL["gold_s"], (cx - 3, head_y - 3, 7, 3))
             pg.draw.rect(s, PAL["gold_h"], (cx - 2, head_y - 3, 5, 1))
-            pg.draw.rect(s, PAL["crimson_h"], (cx - 1, head_y - 2, 3, 2))
+            pg.draw.rect(s, PAL["crimson_h"], (cx, head_y - 2, 2, 2))
 
-        # Tay & vũ khí
-        arm_y = body_y + 3
-        arm_x = cx + 3
-        pg.draw.rect(s, PAL["skin"], (arm_x, arm_y, 3, 2))
+        # 7. Tay trước & vũ khí (vung tự nhiên)
+        hand_x = cx + 2 + f_arm
+        hand_y = sh_y + 9 - (2 if pose == "attack" else 0)
+        pg.draw.line(s, st.tunic_h, (cx + 1, sh_y + 2), (hand_x, hand_y), 2)
+        pg.draw.rect(s, PAL["skin_h"], (hand_x - 1, hand_y, 2, 2))
+
         if st.weapon == "rifle":
-            ry = arm_y - (1 if pose == "attack" else 0)
-            pg.draw.rect(s, PAL["wood"], (arm_x - 1, ry + 1, 5, 2))
-            pg.draw.rect(s, PAL["steel_s"], (arm_x + 3, ry, 9, 2))
-            pg.draw.rect(s, PAL["steel"], (arm_x + 4, ry, 7, 1))
+            ry = hand_y - (3 if pose == "attack" else 1)
+            pg.draw.rect(s, PAL["wood"], (hand_x - 3, ry + 1, 6, 2))
+            pg.draw.rect(s, PAL["steel_s"], (hand_x + 2, ry, 9, 2))
+            pg.draw.rect(s, PAL["steel"], (hand_x + 3, ry, 7, 1))
         elif st.weapon == "pistol":
-            pg.draw.rect(s, PAL["steel_s"], (arm_x + 2, arm_y - 1, 4, 2))
-            pg.draw.rect(s, PAL["wood"], (arm_x + 2, arm_y + 1, 2, 2))
+            pg.draw.rect(s, PAL["steel"], (hand_x + 1, hand_y - 1, 5, 2))
+            pg.draw.rect(s, PAL["wood"], (hand_x + 1, hand_y + 1, 2, 2))
         elif st.weapon == "spear":
-            ang_y = arm_y - 2 if pose == "attack" else arm_y - 9
-            pg.draw.line(s, PAL["wood_h"], (arm_x - 2, arm_y + 5), (arm_x + 10, ang_y), 2)
-            pg.draw.polygon(s, PAL["steel"], [(arm_x + 10, ang_y - 1), (arm_x + 13, ang_y), (arm_x + 10, ang_y + 2)])
+            tip_y = hand_y - 2 if pose == "attack" else hand_y - 13
+            tip_x = hand_x + (10 if pose == "attack" else 7)
+            pg.draw.line(s, PAL["wood_h"], (hand_x - 3, hand_y + 6), (tip_x, tip_y), 2)
+            pg.draw.polygon(s, PAL["steel"], [(tip_x, tip_y - 1), (tip_x + 3, tip_y), (tip_x, tip_y + 2)])
         elif st.weapon == "blade":
             if pose == "attack":
-                pg.draw.rect(s, PAL["steel"], (arm_x + 2, arm_y - 1, 9, 2))
+                pg.draw.rect(s, PAL["steel"], (hand_x + 1, hand_y - 1, 10, 2))
+                pg.draw.rect(s, PAL["white"], (hand_x + 3, hand_y - 1, 7, 1))
             else:
-                pg.draw.line(s, PAL["steel"], (arm_x + 2, arm_y), (arm_x + 7, arm_y - 7), 2)
+                pg.draw.line(s, PAL["steel"], (hand_x + 1, hand_y), (hand_x + 6, hand_y - 8), 2)
         elif st.weapon == "bow":
-            pg.draw.arc(s, PAL["wood_h"], (arm_x + 1, arm_y - 6, 5, 13), -1.4, 1.4, 2)
-            pg.draw.line(s, PAL["white"], (arm_x + 3, arm_y - 5), (arm_x + 3, arm_y + 6), 1)
+            pg.draw.arc(s, PAL["wood_h"], (hand_x, hand_y - 7, 6, 14), -1.4, 1.4, 2)
+            pg.draw.line(s, PAL["white"], (hand_x + 2, hand_y - 6), (hand_x + 2, hand_y + 6), 1)
         return s
 
     def _draw_beast(self, body: str, pose: str, frame: int):
         pg = self.pg
-        s = self._surf(36, 24, alpha=True)
-        O = PAL["outline"]
-        step = (-3, 0, 3, 0)[frame % 4] if pose == "walk" else 0
+        s = self._surf(38, 26, alpha=True)
+        step = (-4, -1, 4, 1)[frame % 4] if pose == "walk" else 0
         if pose in ("dying", "dead"):
-            pg.draw.ellipse(s, (0, 0, 0, 75), (5, 18, 24, 5))
-            pg.draw.ellipse(s, PAL["brown_s"], (7, 14, 20, 7))
+            pg.draw.ellipse(s, (0, 0, 0, 75), (6, 20, 24, 5))
+            pg.draw.ellipse(s, PAL["brown_s"], (8, 16, 20, 7))
             return s
-        pg.draw.ellipse(s, (0, 0, 0, 90), (5, 20, 24, 4))
+        pg.draw.ellipse(s, (0, 0, 0, 88), (6, 22, 24, 4))
         if body == "tiger":
-            pg.draw.rect(s, O, (7, 9, 18, 8))
-            pg.draw.rect(s, (228, 142, 46), (8, 10, 16, 6))
-            for sx in (10, 14, 18, 22):
-                pg.draw.line(s, O, (sx, 10), (sx, 15), 1)
-            pg.draw.rect(s, (228, 142, 46), (24, 8, 7, 6))
-            pg.draw.rect(s, PAL["gold_h"], (29, 10, 1, 1))
-            pg.draw.line(s, (228, 142, 46), (7, 11), (2, 7 + (frame % 2) * 2), 2)
-            for lx in (9 + step, 13 - step, 20 + step, 24 - step):
-                pg.draw.rect(s, (194, 112, 34), (lx, 16, 2, 6))
+            pg.draw.rect(s, (194, 110, 32), (8, 11, 18, 7))
+            pg.draw.rect(s, (236, 152, 52), (9, 10, 16, 5))
+            for sx in (11, 15, 19, 23):
+                pg.draw.line(s, PAL["outline"], (sx, 10), (sx, 16), 1)
+            pg.draw.rect(s, (236, 152, 52), (25, 9, 7, 6))
+            pg.draw.rect(s, PAL["gold_h"], (30, 11, 1, 1))
+            pg.draw.line(s, (220, 134, 42), (8, 12), (2, 8 + (frame % 2) * 2), 2)
+            for lx in (10 + step, 14 - step, 21 + step, 25 - step):
+                pg.draw.line(s, (186, 104, 30), (lx, 17), (lx + (step // 2), 23), 2)
         elif body == "cobra":
-            sway = (-1, 0, 1, 0)[frame % 4]
-            pg.draw.ellipse(s, PAL["olive_s"], (10, 16, 16, 6))
-            pg.draw.rect(s, PAL["olive"], (19 + sway, 9, 4, 9))
-            pg.draw.ellipse(s, PAL["olive_h"], (16 + sway, 7, 9, 5))
-            pg.draw.rect(s, PAL["crimson_h"], (24 + sway, 9, 4, 1))
+            sway = (-2, 0, 2, 0)[frame % 4]
+            pg.draw.ellipse(s, PAL["olive_s"], (10, 18, 16, 6))
+            pg.draw.rect(s, PAL["olive"], (19 + sway, 10, 4, 10))
+            pg.draw.ellipse(s, PAL["olive_h"], (16 + sway, 8, 9, 5))
+            pg.draw.rect(s, PAL["crimson_h"], (24 + sway, 10, 4, 1))
         elif body == "bear":
-            pg.draw.ellipse(s, O, (6, 7, 21, 12))
-            pg.draw.ellipse(s, (56, 46, 42), (7, 8, 19, 10))
-            pg.draw.rect(s, PAL["white"], (21, 12, 3, 2))
-            pg.draw.circle(s, (56, 46, 42), (26, 11), 4)
-            for lx in (9 + step, 15 - step, 21 + step):
-                pg.draw.rect(s, (42, 34, 32), (lx, 17, 3, 5))
-        else:  # hound
-            pg.draw.rect(s, O, (8, 12, 15, 5))
-            pg.draw.rect(s, PAL["brown_h"], (9, 13, 13, 3))
-            pg.draw.rect(s, PAL["brown"], (22, 10, 6, 4))
-            pg.draw.line(s, PAL["brown"], (8, 13), (4, 9 + (frame % 2)), 1)
-            for lx in (10 + step, 13 - step, 19 + step, 22 - step):
-                pg.draw.rect(s, PAL["brown_s"], (lx, 17, 2, 5))
+            pg.draw.ellipse(s, (46, 38, 36), (6, 8, 22, 12))
+            pg.draw.ellipse(s, (68, 56, 52), (8, 8, 18, 8))
+            pg.draw.rect(s, PAL["white"], (22, 13, 3, 2))
+            pg.draw.circle(s, (58, 48, 44), (27, 12), 4)
+            for lx in (10 + step, 16 - step, 22 + step):
+                pg.draw.rect(s, (42, 34, 32), (lx, 18, 3, 6))
+        else:
+            pg.draw.rect(s, PAL["brown_s"], (9, 13, 15, 5))
+            pg.draw.rect(s, PAL["brown_h"], (10, 12, 13, 3))
+            pg.draw.rect(s, PAL["brown"], (23, 10, 6, 4))
+            pg.draw.line(s, PAL["brown"], (9, 14), (4, 10 + (frame % 2)), 1)
+            for lx in (11 + step, 14 - step, 20 + step, 23 - step):
+                pg.draw.line(s, PAL["brown_s"], (lx, 17), (lx, 23), 2)
         return s
 
-    # --- thú cưỡi & phương tiện (54×42, ngựa phi 6 frame kiểu Kingdom!) ---------------------
+    # --- NGỰA & PHƯƠNG TIỆN KIỂU KINGDOM TWO CROWNS (64×56, phi 8 nhịp mượt!) --------------
 
     def vehicle_sprite(self, kind: str, frame: int = 0, facing: int = 1, rider: ActorStyle | None = None):
-        key = (kind, frame % 6, 1 if facing >= 0 else -1, rider)
+        f8 = frame % 8
+        key = (kind, f8, 1 if facing >= 0 else -1, rider)
         surf = self._vehicles.get(key)
         if surf is not None:
             return surf
         pg = self.pg
-        s = self._surf(54, 42, alpha=True)
-        O = PAL["outline"]
-        f6 = frame % 6
-        gallop_bob = (0, -1, -2, -1, 0, 1)[f6]
-        pg.draw.ellipse(s, (0, 0, 0, 95), (8, 36, 38, 5))
+        s = self._surf(64, 56, alpha=True)
+        oy = 6
+        pg.draw.ellipse(s, (0, 0, 0, 92), (10, 44 + oy, 42, 5))
 
-        if kind == "xe_may":  # Ngựa chiến / ngựa thồ dáng Kingdom Two Crowns
-            hy = 18 + gallop_bob
-            # Đuôi bay
-            tail_y = hy + 6 + (f6 % 3)
-            pg.draw.line(s, O, (13, hy + 2), (5, tail_y), 4)
-            pg.draw.line(s, PAL["hair"], (13, hy + 2), (6, tail_y), 2)
-            # Thân ngựa cơ bắp
-            pg.draw.rect(s, O, (13, hy, 23, 11))
-            pg.draw.rect(s, PAL["horse"], (14, hy + 1, 21, 9))
-            pg.draw.rect(s, PAL["horse_h"], (15, hy + 1, 16, 4))
-            pg.draw.rect(s, PAL["horse_s"], (14, hy + 7, 21, 3))
-            # Cổ vươn cao & đầu ngựa
-            pg.draw.polygon(s, O, [(32, hy + 2), (38, hy - 8), (45, hy - 4), (42, hy + 1), (36, hy + 5)])
-            pg.draw.polygon(s, PAL["horse_h"], [(33, hy + 1), (38, hy - 7), (44, hy - 4), (41, hy)])
-            pg.draw.rect(s, PAL["hair"], (33, hy - 7, 4, 8))  # bờm đen
-            pg.draw.rect(s, PAL["gold"], (42, hy - 3, 2, 2))  # dây cương
+        if kind == "xe_may":  # Ngựa chiến dáng Kingdom Two Crowns (khối mượt, phi 8 nhịp!)
+            bob = (0, -1, -2, -2, -1, 0, 1, 0)[f8]
+            hy = 23 + oy + bob
+            # Đuôi dài bay theo nhịp phi
+            ty = hy + 6 + (f8 % 3)
+            pg.draw.polygon(s, PAL["horse_w_s"], [(14, hy + 2), (5, ty + 3), (8, ty + 6), (15, hy + 6)])
+            pg.draw.line(s, PAL["horse_w"], (14, hy + 2), (7, ty + 3), 2)
+            # 4 chân thon gọn (2 chân sau, 2 chân trước) gập khớp phi 8 nhịp
+            fl = ((-6, 0), (-3, -3), (2, -4), (6, -3), (8, -1), (5, 0), (1, 0), (-3, 0))[f8]
+            bl = ((6, -1), (3, 0), (-2, 0), (-6, 0), (-7, -2), (-4, -4), (1, -3), (5, -2))[f8]
+            # Chân khuất phía xa (màu tối hơn)
+            pg.draw.line(s, PAL["horse_w_s"], (19, hy + 9), (19 - bl[0] // 2, 45 + oy + bl[1]), 2)
+            pg.draw.line(s, PAL["horse_w_s"], (36, hy + 9), (36 - fl[0] // 2, 45 + oy + fl[1]), 2)
+            # Thân ngựa thon đẹp kiểu Kingdom (xám-trắng ánh sáng trên lưng)
+            pg.draw.ellipse(s, PAL["horse_w_s"], (14, hy, 27, 12))
+            pg.draw.ellipse(s, PAL["horse_w"], (15, hy, 25, 9))
+            pg.draw.ellipse(s, PAL["horse_w_h"], (17, hy, 20, 5))
+            # Cổ vươn cao & đầu ngựa sắc nét
+            pg.draw.polygon(s, PAL["horse_w_s"], [(36, hy + 5), (43, hy - 8), (52, hy - 3), (49, hy + 1), (41, hy + 7)])
+            pg.draw.polygon(s, PAL["horse_w_h"], [(37, hy + 2), (43, hy - 8), (51, hy - 3), (48, hy - 1)])
+            pg.draw.polygon(s, PAL["horse_w"], [(43, hy - 11), (45, hy - 7), (42, hy - 7)])  # tai ngựa
+            pg.draw.line(s, PAL["horse_w_s"], (37, hy + 1), (42, hy - 8), 2)  # bờm
+            # Chân phía gần (sáng hơn + móng đen)
+            pg.draw.line(s, PAL["horse_w"], (17, hy + 9), (17 + bl[0], 45 + oy + bl[1]), 2)
+            pg.draw.rect(s, PAL["boot"], (16 + bl[0], 44 + oy + bl[1], 3, 2))
+            pg.draw.line(s, PAL["horse_w_h"], (38, hy + 9), (38 + fl[0], 45 + oy + fl[1]), 2)
+            pg.draw.rect(s, PAL["boot"], (37 + fl[0], 44 + oy + fl[1], 3, 2))
             # Yên gấm đỏ viền vàng
-            pg.draw.rect(s, PAL["crimson"], (20, hy, 9, 5))
-            pg.draw.rect(s, PAL["gold"], (20, hy + 4, 9, 1))
-            # 4 chân phi 6 nhịp
-            fl = (-4, -2, 2, 5, 2, -1)[f6]
-            bl = (4, 2, -2, -5, -2, 1)[f6]
-            for lx, off in ((15, bl), (19, -bl // 2), (30, fl), (33, -fl // 2)):
-                pg.draw.line(s, O, (lx, hy + 10), (lx + off, 37), 4)
-                pg.draw.line(s, PAL["horse_s"], (lx, hy + 10), (lx + off, 36), 2)
+            pg.draw.rect(s, PAL["crimson"], (23, hy, 10, 6))
+            pg.draw.rect(s, PAL["gold"], (23, hy + 5, 10, 1))
             if rider is not None:
-                rs = self.actor_sprite(rider, "walk" if f6 else "idle", f6, 1)
-                s.blit(rs, (12, gallop_bob - 5))
+                rs = self.actor_sprite(rider, "walk" if f8 else "idle", f8, 1)
+                s.blit(rs, (13, bob + 2), (0, 0, 30, 34))
         elif kind == "xe_ban_tai":  # Xe trâu
-            step = (-2, -1, 1, 2, 1, -1)[f6]
-            pg.draw.rect(s, (56, 54, 62), (31, 21, 15, 9))
-            pg.draw.rect(s, (40, 38, 46), (44, 19, 6, 6))
-            pg.draw.arc(s, PAL["white"], (43, 15, 7, 5), 0, 3.14, 1)
-            for lx in (33 + step, 42 - step):
-                pg.draw.rect(s, (40, 38, 46), (lx, 29, 2, 8))
-            pg.draw.rect(s, O, (5, 16, 22, 14))
-            pg.draw.rect(s, PAL["wood"], (6, 17, 20, 12))
-            pg.draw.rect(s, PAL["wood_h"], (6, 17, 20, 3))
-            pg.draw.line(s, PAL["wood_h"], (26, 24), (36, 23), 2)
-            pg.draw.circle(s, O, (16, 31), 8, 2)
-            pg.draw.circle(s, PAL["wood_h"], (16, 31), 6, 1)
+            step = (-3, -1, 1, 3, 1, -1, -2, 0)[f8]
+            pg.draw.rect(s, (56, 54, 62), (36, 27 + oy, 16, 9))
+            pg.draw.rect(s, (42, 40, 48), (50, 25 + oy, 6, 6))
+            pg.draw.arc(s, PAL["white"], (49, 21 + oy, 7, 5), 0, 3.14, 1)
+            for lx in (38 + step, 48 - step):
+                pg.draw.line(s, (42, 40, 48), (lx, 35 + oy), (lx, 44 + oy), 2)
+            pg.draw.rect(s, PAL["wood_s"], (6, 22 + oy, 24, 14))
+            pg.draw.rect(s, PAL["wood"], (7, 23 + oy, 22, 11))
+            pg.draw.rect(s, PAL["wood_h"], (7, 22 + oy, 22, 3))
+            pg.draw.line(s, PAL["wood_h"], (29, 30 + oy), (40, 29 + oy), 2)
+            pg.draw.circle(s, PAL["wood_s"], (18, 37 + oy), 8, 2)
+            pg.draw.circle(s, PAL["wood_h"], (18, 37 + oy), 5, 1)
             if rider is not None:
-                rs = self.actor_sprite(rider, "idle", f6, 1)
-                s.blit(rs, (3, -6))
+                rs = self.actor_sprite(rider, "idle", f8, 1)
+                s.blit(rs, (4, 1), (0, 0, 30, 32))
         elif kind in ("xe_dien", "xe_jeep"):
             col = PAL["olive"] if kind == "xe_jeep" else PAL["indigo"]
             col_h = PAL["olive_h"] if kind == "xe_jeep" else PAL["indigo_h"]
-            pg.draw.rect(s, O, (6, 19, 40, 14))
-            pg.draw.rect(s, col, (7, 20, 38, 12))
-            pg.draw.rect(s, col_h, (8, 20, 36, 4))
-            pg.draw.rect(s, PAL["steel"], (16, 12, 18, 8))
-            pg.draw.rect(s, col_h, (15, 11, 20, 2))
-            pg.draw.rect(s, PAL["gold_h"], (44, 22, 2, 4))
-            for wx in (15, 38):
-                pg.draw.circle(s, O, (wx, 33), 6)
-                pg.draw.circle(s, PAL["steel"], (wx, 33), 2)
+            col_s = PAL["olive_s"] if kind == "xe_jeep" else PAL["indigo_s"]
+            pg.draw.rect(s, col_s, (8, 26 + oy, 44, 13))
+            pg.draw.rect(s, col, (9, 26 + oy, 42, 10))
+            pg.draw.rect(s, col_h, (10, 26 + oy, 40, 4))
+            pg.draw.rect(s, PAL["steel"], (19, 18 + oy, 20, 8))
+            pg.draw.rect(s, col_h, (18, 17 + oy, 22, 2))
+            pg.draw.rect(s, PAL["gold_h"], (50, 29 + oy, 2, 4))
+            for wx in (18, 43):
+                pg.draw.circle(s, PAL["boot"], (wx, 40 + oy), 6)
+                pg.draw.circle(s, PAL["steel"], (wx, 40 + oy), 2)
             if rider is not None:
-                rs = self.actor_sprite(rider, "idle", f6, 1)
-                s.blit(rs, (11, -3))
+                rs = self.actor_sprite(rider, "idle", f8, 1)
+                s.blit(rs, (14, 2), (0, 0, 30, 28))
         else:  # Vespa
-            pg.draw.rect(s, O, (12, 22, 26, 9))
-            pg.draw.rect(s, PAL["teal_h"], (13, 23, 24, 7))
-            pg.draw.rect(s, PAL["steel"], (33, 15, 4, 9))
-            pg.draw.rect(s, PAL["gold_h"], (36, 16, 2, 3))
-            for wx in (17, 35):
-                pg.draw.circle(s, O, (wx, 33), 5)
-                pg.draw.circle(s, PAL["steel"], (wx, 33), 2)
+            pg.draw.rect(s, PAL["teal_s"], (15, 29 + oy, 28, 9))
+            pg.draw.rect(s, PAL["teal_h"], (16, 29 + oy, 26, 6))
+            pg.draw.rect(s, PAL["steel"], (38, 21 + oy, 4, 9))
+            pg.draw.rect(s, PAL["gold_h"], (41, 22 + oy, 2, 3))
+            for wx in (20, 40):
+                pg.draw.circle(s, PAL["boot"], (wx, 40 + oy), 5)
+                pg.draw.circle(s, PAL["steel"], (wx, 40 + oy), 2)
             if rider is not None:
-                rs = self.actor_sprite(rider, "idle", f6, 1)
-                s.blit(rs, (10, -4))
+                rs = self.actor_sprite(rider, "idle", f8, 1)
+                s.blit(rs, (13, 2), (0, 0, 30, 34))
 
         if facing < 0:
             s = pg.transform.flip(s, True, False)
-        if len(self._vehicles) > 320:
+        if len(self._vehicles) > 360:
             self._vehicles.clear()
         self._vehicles[key] = s
         return s
 
-    # --- công trình mốc Gemini PNG + sạp chợ / cột mốc --------------------------------------
+    # --- công trình mốc Gemini & đồ vật -----------------------------------------------------
 
     def landmark(self, kind: str, year: int = 1858, phase: str = "day", anim_frame: int = 0):
-        # Ưu tiên ảnh công trình pixel art tách nền tạo bằng Gemini
         fname = LANDMARK_FILES.get(kind)
         if fname is not None:
             if kind not in self._bld_imgs:
@@ -626,26 +736,23 @@ class PixelAtlas:
         if surf is not None:
             return surf
         pg = self.pg
-        O = PAL["outline"]
         if kind == "market":
             s = self._surf(68, 44, alpha=True)
             pg.draw.rect(s, PAL["wood_h"], (10, 16, 3, 28))
             pg.draw.rect(s, PAL["wood_h"], (55, 16, 3, 28))
-            pg.draw.polygon(s, O, [(4, 18), (34, 6), (64, 18)])
-            pg.draw.polygon(s, PAL["crimson"], [(7, 17), (34, 8), (61, 17)])
+            pg.draw.polygon(s, PAL["crimson_s"], [(4, 18), (34, 6), (64, 18)])
+            pg.draw.polygon(s, PAL["crimson"], [(8, 17), (34, 8), (60, 17)])
             pg.draw.rect(s, PAL["wood"], (10, 32, 48, 12))
             for bx in (15, 29, 43):
                 pg.draw.ellipse(s, PAL["gold_s"], (bx, 26, 9, 7))
-        else:  # signpost nhỏ gọn kiểu Kingdom
-            s = self._surf(28, 30, alpha=True)
-            pg.draw.rect(s, O, (12, 8, 4, 22))
-            pg.draw.rect(s, PAL["wood_h"], (13, 9, 2, 20))
-            pg.draw.polygon(s, O, [(4, 10), (22, 10), (26, 13), (22, 16), (4, 16)])
-            pg.draw.polygon(s, PAL["wood"], [(5, 11), (21, 11), (24, 13), (21, 15), (5, 15)])
+        else:
+            s = self._surf(24, 28, alpha=True)
+            pg.draw.rect(s, PAL["wood_s"], (10, 8, 4, 20))
+            pg.draw.rect(s, PAL["wood_h"], (11, 8, 2, 19))
+            pg.draw.polygon(s, PAL["wood_s"], [(3, 9), (19, 9), (23, 12), (19, 15), (3, 15)])
+            pg.draw.polygon(s, PAL["wood_h"], [(4, 10), (18, 10), (21, 12), (18, 14), (4, 14)])
         self._landmarks[key] = s
         return s
-
-    # --- đồ vật tương tác trên mặt đất (20×20) ----------------------------------------------
 
     def prop(self, kind: str, highlight: bool = False):
         key = (kind, highlight)
@@ -654,35 +761,33 @@ class PixelAtlas:
             return surf
         pg = self.pg
         s = self._surf(22, 22, alpha=True)
-        O = PAL["gold_h"] if highlight else PAL["outline"]
+        hi = PAL["gold_h"] if highlight else None
         if kind == "container":
-            pg.draw.rect(s, O, (3, 8, 16, 12))
-            pg.draw.rect(s, PAL["wood"], (4, 9, 14, 10))
-            pg.draw.rect(s, PAL["wood_h"], (4, 9, 14, 3))
-            pg.draw.rect(s, PAL["gold"], (10, 12, 2, 3))
+            pg.draw.rect(s, hi or PAL["wood_s"], (3, 9, 16, 11))
+            pg.draw.rect(s, PAL["wood"], (4, 10, 14, 9))
+            pg.draw.rect(s, PAL["wood_h"], (4, 10, 14, 3))
+            pg.draw.rect(s, PAL["gold"], (10, 13, 2, 3))
         elif kind == "corpse":
-            pg.draw.ellipse(s, (0, 0, 0, 85), (2, 16, 18, 4))
-            pg.draw.rect(s, O, (3, 13, 15, 5))
-            pg.draw.rect(s, PAL["brown_s"], (4, 14, 13, 3))
+            pg.draw.ellipse(s, (0, 0, 0, 80), (2, 16, 18, 4))
+            pg.draw.rect(s, hi or PAL["brown_s"], (4, 14, 14, 4))
             pg.draw.rect(s, PAL["crimson"], (9, 14, 3, 2))
         elif kind == "pile":
-            pg.draw.ellipse(s, O, (4, 11, 14, 9))
-            pg.draw.ellipse(s, PAL["gold_s"], (5, 12, 12, 7))
-            pg.draw.rect(s, PAL["gold_h"], (9, 12, 4, 2))
+            pg.draw.ellipse(s, hi or PAL["gold_s"], (4, 12, 14, 8))
+            pg.draw.ellipse(s, PAL["gold"], (5, 13, 12, 6))
+            pg.draw.rect(s, PAL["gold_h"], (9, 13, 4, 2))
         elif kind == "clue":
-            pg.draw.circle(s, O, (11, 11), 6, 2)
-            pg.draw.circle(s, PAL["gold_h"], (11, 11), 4)
+            pg.draw.circle(s, hi or PAL["gold"], (11, 11), 6, 2)
+            pg.draw.circle(s, PAL["gold_h"], (11, 11), 3)
         elif kind == "haunt":
             pg.draw.circle(s, (*PAL["purple"], 185), (11, 11), 6)
             pg.draw.circle(s, PAL["white"], (11, 10), 2)
-        elif kind == "campfire_site":  # Đống củi chưa nhóm (dựng trại kiểu Kingdom!)
-            pg.draw.ellipse(s, O, (3, 14, 16, 6))
+        elif kind == "campfire_site":
+            pg.draw.ellipse(s, hi or PAL["stone_s"], (3, 14, 16, 6))
             pg.draw.ellipse(s, PAL["stone"], (4, 15, 14, 4))
             pg.draw.line(s, PAL["wood_h"], (6, 17), (16, 12), 2)
             pg.draw.line(s, PAL["wood"], (16, 17), (6, 12), 2)
         else:
-            pg.draw.rect(s, O, (3, 10, 16, 10))
-            pg.draw.rect(s, PAL["stone"], (4, 11, 14, 8))
+            pg.draw.rect(s, hi or PAL["stone_s"], (4, 11, 14, 9))
             pg.draw.rect(s, PAL["wood_h"], (6, 9, 10, 3))
         self._props[key] = s
         return s

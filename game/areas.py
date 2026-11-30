@@ -253,17 +253,38 @@ def _place_player(state, p: Point) -> None:
     state.update_fov()
 
 
-def approach(state, pos: Point, reach: int = 1, max_steps: int = 40) -> bool:
+def approach(state, pos: Point, reach: int = 1, max_steps: int = 40, keep_area: bool = True) -> bool:
     """Đi tới trong vòng `reach` ô của `pos` (tự đi từng bước, kẻ địch vẫn hành động).
     Dừng khi bị đánh hoặc thấy kẻ địch mới. True nếu đã tới nơi."""
     seen = {id(e) for e in foes(state)}
+    start_area = current(state) if (keep_area and getattr(state, "world", None)) else None
+    target = pos
+    # Nếu mục tiêu nằm sát mép khu và reach >= 1, ưu tiên đứng ở ô kề nằm TRONG cùng khu để không bị giật khu
+    if start_area is not None and reach >= 1 and distance(state.player.pos, pos) > reach:
+        same_area_adj = [
+            (pos[0] + dx, pos[1] + dy)
+            for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+            if (dx or dy) and start_area.contains((pos[0] + dx, pos[1] + dy))
+            and (pos[0] + dx, pos[1] + dy) in start_area.cells
+            and state.active_actor_at(pos[0] + dx, pos[1] + dy) is None
+        ]
+        if same_area_adj:
+            target = min(same_area_adj, key=lambda p: (distance(state.player.pos, p), p))
+            reach_goal = 0
+        else:
+            reach_goal = reach
+    else:
+        reach_goal = reach
     for _ in range(max_steps):
         if distance(state.player.pos, pos) <= reach:
             return True
         if state.game_over:
             return False
-        blocked = {a.pos for a in state.actors if a.active and a is not state.player} - {pos}
-        step = next_step(state.map, state.player.pos, pos, blocked)
+        blocked = {a.pos for a in state.actors if a.active and a is not state.player} - {target, pos}
+        step = next_step(state.map, state.player.pos, target, blocked)
+        if step is None and target != pos:
+            target, reach_goal = pos, reach
+            step = next_step(state.map, state.player.pos, pos, blocked)
         if step is None:
             state.log("Không tìm được đường tới đó.")
             return False
@@ -272,7 +293,7 @@ def approach(state, pos: Point, reach: int = 1, max_steps: int = 40) -> bool:
         if state.vehicle is not None:          # đi bộ cho gần: để xe lại chỗ cũ
             state.command("interact")
         state.command("move", step[0] - before[0], step[1] - before[1])
-        if state.player.pos == before and distance(before, pos) > reach:
+        if state.player.pos == before and distance(before, target) > reach_goal:
             return False
         if state.player.character.health < hp:
             state.log("Bạn dừng lại: bị tấn công!")
@@ -281,6 +302,35 @@ def approach(state, pos: Point, reach: int = 1, max_steps: int = 40) -> bool:
             state.log("Bạn dừng lại: có kẻ địch!")
             return distance(state.player.pos, pos) <= reach
     return distance(state.player.pos, pos) <= reach
+
+
+def approach_actor(state, actor, reach: int = 1, max_steps: int = 40) -> bool:
+    """Đi tới sát một NPC đang di chuyển (cập nhật `actor.pos` mỗi bước để không hụt)."""
+    seen = {id(e) for e in foes(state)}
+    for _ in range(max_steps):
+        if not actor.active or state.game_over:
+            return False
+        if distance(state.player.pos, actor.pos) <= reach:
+            return True
+        blocked = {a.pos for a in state.actors if a.active and a is not state.player} - {actor.pos}
+        step = next_step(state.map, state.player.pos, actor.pos, blocked)
+        if step is None:
+            state.log("Không tìm được đường tới đó.")
+            return False
+        hp = state.player.character.health
+        before = state.player.pos
+        if state.vehicle is not None:
+            state.command("interact")
+        state.command("move", step[0] - before[0], step[1] - before[1])
+        if state.player.pos == before and distance(before, actor.pos) > reach:
+            return False
+        if state.player.character.health < hp:
+            state.log("Bạn dừng lại: bị tấn công!")
+            return actor.active and distance(state.player.pos, actor.pos) <= reach
+        if {id(e) for e in foes(state)} - seen:
+            state.log("Bạn dừng lại: có kẻ địch!")
+            return actor.active and distance(state.player.pos, actor.pos) <= reach
+    return actor.active and distance(state.player.pos, actor.pos) <= reach
 
 
 def steps_between(a: Area, b: Area) -> int:

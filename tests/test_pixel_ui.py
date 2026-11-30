@@ -1,4 +1,5 @@
-"""Kiểm thử thế giới pixel toàn màn hình Kingdom Two Crowns, sprite Gemini, cài đặt FPS & bản sửa lỗi lõi."""
+"""Kiểm thử thế giới pixel toàn màn hình Kingdom Two Crowns, nhân vật Not Tonight,
+cài đặt FPS và bộ test hồi quy cho toàn bộ lỗi di chuyển / loot đồ / NPC / bản đồ local."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import random
 
 from game import areas, bases, economy
 from game.data import load_game_data
+from game.ui import modals
 from game.ui.app import App
 from game.ui.pixel_world import SEG_W
 from game.ui.settings import DisplaySettings
@@ -29,23 +31,25 @@ def test_all_biomes_buildings_and_banner_load(tmp_path):
     assert atlas.banner() is not None
     for biome in ("rice", "urban", "urban_open", "forest", "citadel", "mountain", "mangrove", "rubber"):
         bg = atlas.biome_bg(biome)
-        assert bg.get_width() == 960 and bg.get_height() == 198
-    # 4 công trình kiến trúc Gemini tách nền trong suốt
+        assert bg.get_width() == 864 and bg.get_height() == 198
     for lm in ("camp", "tavern", "base", "settlement"):
         surf = atlas.landmark(lm, 1858, "day", 0)
         assert surf.get_width() >= 90 and surf.get_height() >= 70
 
 
-def test_sprites_vehicles_icons_and_lighting(tmp_path):
+def test_not_tonight_sprites_kingdom_mounts_coin_pouch_and_lighting(tmp_path):
     s, a = _app(42, tmp_path)
     atlas = a.pixel.atlas
     pstyle = atlas.actor_style(s, s.player)
     for pose in ("idle", "walk", "attack", "dying"):
-        for f in range(6):
-            assert atlas.actor_sprite(pstyle, pose, f, 1).get_size() == (28, 34)
-            assert atlas.actor_sprite(pstyle, pose, f, -1).get_size() == (28, 34)
+        for f in range(8):
+            assert atlas.actor_sprite(pstyle, pose, f, 1).get_size() == (30, 44)
+            assert atlas.actor_sprite(pstyle, pose, f, -1).get_size() == (30, 44)
     for vdef in DATA.vehicles["vehicles"]:
-        assert atlas.vehicle_sprite(vdef["id"], 2, 1, pstyle).get_size() == (54, 42)
+        for f in range(8):
+            assert atlas.vehicle_sprite(vdef["id"], f, 1, pstyle).get_size() == (64, 56)
+    for coins in (0, 10, 50, 200):
+        assert atlas.coin_pouch(coins).get_size() == (34, 38)
     for icon in ("coin", "heart", "crown", "sword"):
         assert atlas.icon(icon).get_size() == (16, 16)
     for pk in ("container", "corpse", "pile", "clue", "haunt", "campfire_site"):
@@ -53,6 +57,119 @@ def test_sprites_vehicles_icons_and_lighting(tmp_path):
     g = atlas.glow(24, (255, 168, 64), 80)
     assert g.get_at((0, 0))[:3] == (0, 0, 0)
     assert g.get_at((24, 24))[0] > 30
+
+
+def test_new_game_clears_focus_and_ad_arrows_move(tmp_path):
+    """Hồi quy lỗi 1: tạo game mới từ màn đặt tên phải xóa focus để A/D và mũi tên di chuyển ngay."""
+    a = App(None, save_path=tmp_path / "new.sav", headless=True, size=(1280, 720), data=DATA, new=True)
+    a.frame()
+    a.start.go("name")
+    assert a.focus == "name"
+    a.start.finish()
+    a.frame()
+    assert a.focus == ""
+    assert a.view == "hub"
+
+    pg = a.pg
+    x0 = a.pixel.player_x
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_d, scancode=getattr(pg, "KSCAN_D", 7)))
+    for _ in range(15):
+        a.pixel.update(0.03)
+    a.handle(pg.event.Event(pg.KEYUP, key=pg.K_d, scancode=getattr(pg, "KSCAN_D", 7)))
+    x1 = a.pixel.player_x
+    assert x1 > x0 + 25.0
+
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_LEFT, scancode=getattr(pg, "KSCAN_LEFT", 80)))
+    for _ in range(15):
+        a.pixel.update(0.03)
+    a.handle(pg.event.Event(pg.KEYUP, key=pg.K_LEFT, scancode=getattr(pg, "KSCAN_LEFT", 80)))
+    assert a.pixel.player_x < x1 - 20.0
+
+
+def test_looting_near_border_never_teleports_player(tmp_path):
+    """Hồi quy lỗi 2: lục hòm / nhặt đồ sát mép khu vực không bao giờ giật camera sang khu khác."""
+    s, a = _app(42, tmp_path)
+    box_area = next(ar for ar in areas.areas(s) if not ar.blocked and areas.boxes(s, ar))
+    areas.enter(s, box_area.index)
+    a.pixel._sync_layout(s, snap=True)
+    a.frame()
+    box = areas.boxes(s, box_area)[0]
+    start_x = a.pixel.player_x
+    start_cam = a.pixel.cam_x
+
+    # Giả lập mở modal lục đồ và mô phỏng areas.approach bước lỡ sang mép khu kề bên
+    a.pixel._run_interaction(lambda: a.modal(modals.search(box.pos)))
+    a.frame()
+    other = next(ar for ar in a.pixel._area_order if ar.index != box_area.index)
+    s.player.x, s.player.y = other.anchor
+    a.pixel.update(0.02)
+    a.frame()
+    assert abs(a.pixel.player_x - start_x) < 1.0
+    assert abs(a.pixel.cam_x - start_cam) < 15.0
+
+    a.close_modal()
+    a.pixel.update(0.02)
+    a.frame()
+    assert abs(a.pixel.player_x - start_x) < 1.0
+
+
+def test_npc_stops_and_faces_player_for_stable_interaction(tmp_path, monkeypatch):
+    """Hồi quy lỗi 3: khi lại gần NPC, NPC dừng tản bộ, quay mặt lại và [E] tương tác ổn định."""
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+    s, a = _app(42, tmp_path)
+    npc_area = next(
+        ar for ar in areas.areas(s)
+        if not ar.blocked and any(e not in s.allies and not e.dying and not s.hostile(e) for e in areas.people(s, ar))
+    )
+    areas.enter(s, npc_area.index)
+    a.modals.clear()
+    a.pixel._sync_layout(s, snap=True)
+    a.frame()
+    npc = next(e for e in areas.people(s, npc_area) if e not in s.allies and not e.dying and not s.hostile(e))
+    nx = a.pixel._actor_x[id(npc)]
+    a.pixel.player_x = nx - 28.0
+    a.pixel.cam_x = a.pixel._clamp_cam(a.pixel.player_x - 240.0)
+    a.frame()
+    for _ in range(10):
+        a.pixel.update(0.04)
+    slot = a.pixel._npc_vis[id(npc)]
+    assert slot[3] == 0.0           # Đứng yên không chạy trốn khi người chơi ở gần
+    assert slot[1] < 0              # Quay mặt về bên trái (hướng người chơi)
+    assert abs(slot[0] - nx) < 1.0  # Vị trí ổn định tuyệt đối
+
+
+def test_local_map_snake_order_contiguous_and_clickable(tmp_path, monkeypatch):
+    """Hồi quy lỗi 4: đường local xếp liên tục hình rắn và bấm node bản đồ local chuyển khu chính xác."""
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+    s, a = _app(42, tmp_path)
+    order = a.pixel._area_order
+    assert len(order) >= 2
+    if len(order) == 9:
+        for u, v in zip(order, order[1:]):
+            assert abs(u.col - v.col) + abs(u.row - v.row) == 1
+    here = areas.current(s)
+    target = next(ar for ar in order if ar.index != here.index)
+    assert a.click_label(target.name)
+    assert areas.current(s).index == target.index
+
+
+def test_drawer_hotkeys_and_quick_switcher_sync(tmp_path):
+    """Hồi quy lỗi 5: phím tắt I/T/N/M và các nút chuyển ngăn kéo hoạt động đồng bộ, khóa di chuyển khi mở."""
+    _, a = _app(42, tmp_path)
+    pg = a.pg
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_i, scancode=getattr(pg, "KSCAN_I", 12)))
+    assert a.view == "bag"
+    a.frame()
+    assert a.click_label("Trại")
+    assert a.view == "camp"
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_d, scancode=getattr(pg, "KSCAN_D", 7)))
+    x_before = a.pixel.player_x
+    a.pixel.update(0.05)
+    assert a.pixel.player_x == x_before  # Mở ngăn kéo thì nhân vật không tự trôi
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+    assert a.view == "hub"
 
 
 def test_side_scroll_walk_area_crossing_and_dust_puffs(tmp_path, monkeypatch):
@@ -66,7 +183,7 @@ def test_side_scroll_walk_area_crossing_and_dust_puffs(tmp_path, monkeypatch):
     cur_seg = a.pixel._seg_of_idx[start_idx]
     target_seg = cur_seg + 1 if cur_seg + 1 < len(a.pixel._area_order) else cur_seg - 1
     a.pixel.walk_target_x = target_seg * SEG_W + SEG_W * 0.5
-    for _ in range(90):
+    for _ in range(100):
         a.pixel.update(0.05)
     assert areas.current(s).index != start_idx
 

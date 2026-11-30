@@ -1,8 +1,8 @@
 # Việt Nam 1858–1975 (VN-G-5875 · Kingdom Pixel RPG)
 
-Phiên bản **3.0.0**. Giao diện và trải nghiệm **pixel art đi ngang toàn màn hình chuẩn phong cách Kingdom Two Crowns**:
-7 bộ nền địa hình Việt Nam cuộn parallax, 4 công trình kiến trúc tách nền Gemini (Cổng làng, Quán trọ, Chốt gác, Khu định cư),
-nhân vật mặc áo choàng & cưỡi ngựa phi 6 nhịp, mặt nước phản chiếu 74px, trăng sao, đèn lồng ấm và HUD tối giản.
+Phiên bản **3.1.0**. Giao diện và trải nghiệm **pixel art đi ngang toàn màn hình kết hợp phong cách Kingdom Two Crowns & tạo hình nhân vật Not Tonight**:
+7 bộ nền địa hình Việt Nam cuộn parallax khâu liền mạch không mối nối, bờ kè đá-đất nổi 18px cuộn 1:1 dưới bước chân, 4 công trình kiến trúc tách nền Gemini (Cổng làng, Quán trọ, Chốt gác, Khu định cư),
+nhân vật dáng cao thanh mảnh kiểu *Not Tonight* hoạt họa 8 nhịp mượt & ngựa chiến *Kingdom* phi 8 nhịp, mặt nước phản chiếu 76px trong trẻo, túi tiền vàng góc phải, bản đồ đường local nối liền có chú giải và HUD tối giản.
 
 - **Đi ngang & tương tác trực tiếp kiểu Kingdom:** `A`/`D` (hoặc `←`/`→`, giữ `Shift` phi nhanh), bấm chuột lên đường/NPC/hòm đồ/xe cộ,
   nhấn `E`/`S`/`↓`/`Space` để nói chuyện, mua bán, dựng trại định cư, lục hòm, lên ngựa hay qua vùng kề bên; chuột phải vào NPC để xem chi tiết / tấn công.

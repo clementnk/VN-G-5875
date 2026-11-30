@@ -1,13 +1,12 @@
 """Thế giới pixel đi ngang toàn màn hình chuẩn phong cách Kingdom Two Crowns (480×270).
 
-- Toàn bộ cửa sổ là khung cảnh pixel sống động: 7 nền địa hình Việt Nam cuộn parallax,
-  công trình kiến trúc Gemini tách nền (Cổng làng, Quán trọ, Chốt gác, Khu định cư), mây trôi,
-  chim bay, trăng sao, mưa giông, đèn lồng ấm, bụi chân ngựa phi và mặt nước phản chiếu 74px.
-- Tương tác trực tiếp trên đường đi kiểu Kingdom: `A`/`D` (hoặc `←`/`→`, `Shift` phi nhanh),
-  `E` / `S` / `↓` / `Space` hoặc click chuột để nói chuyện, mua bán, dựng trại, lục hòm, lên ngựa,
-  vào quán trọ, vượt ranh giới vùng; chuột phải vào NPC để xem chi tiết / tấn công.
-- HUD tối giản nổi nhẹ trên khung cảnh, xóa bỏ hoàn toàn giao diện bảng biểu Football Manager cũ,
-  giữ nguyên 100% A-Life, chính trị, lịch sử, tin đồn, danh nhân, đồng đội, định cư và dòng tộc.
+- Bố cục camera chuẩn Kingdom Two Crowns: nền trời & cảnh quan Việt Nam parallax liền mạch không mối nối,
+  bờ kè đá-đất nổi 18px cuộn 1:1 dưới bước chân (khóa chặt cảm giác di chuyển), mặt nước phản chiếu 76px
+  trong trẻo không bị che chữ, túi tiền vàng góc phải & dải bản đồ khu vực trực quan góc trái.
+- Tạo hình & chuyển động nhân vật mượt mà phong cách Not Tonight (8 nhịp đi/phi, quán tính mượt,
+  bụi chân/vó ngựa, NPC tự dừng và quay mặt về phía người chơi khi lại gần để tương tác ổn định).
+- Giữ nguyên 100% hệ thống lõi A-Life, chính trị, lịch sử 1858–1975, tin đồn, danh nhân, đồng đội,
+  định cư, giao tranh YZE & dòng tộc.
 """
 
 from __future__ import annotations
@@ -21,11 +20,30 @@ from game.ui.pixel_sprites import PAL, PixelAtlas
 from game.world_map import band_for_distance, distance
 
 VW, VH = 480, 270
-BG_H = 198
-GROUND_Y = 186
-WATER_Y = 196
+GROUND_Y = 176
+WATER_Y = 194
+BG_H = WATER_Y
 WATER_H = VH - WATER_Y
 SEG_W = 340
+
+# Thứ tự hình rắn qua lưới 3×3 để hai khu liền kề trên đường ngang luôn cách nhau đúng 1 ô liền mạch
+SNAKE_ORDER = (
+    (0, 0), (0, 1), (0, 2),
+    (1, 2), (1, 1), (1, 0),
+    (2, 0), (2, 1), (2, 2),
+)
+
+# Bảng màu bờ kè đá-đất nổi kiểu Kingdom Two Crowns theo từng vùng địa hình Việt Nam
+EMBANK_THEMES = {
+    "rice": ((62, 92, 46), (118, 76, 46), (154, 106, 66), (76, 48, 30), (42, 28, 20)),
+    "urban": ((66, 74, 62), (98, 94, 90), (132, 128, 122), (66, 64, 62), (38, 38, 40)),
+    "urban_open": ((68, 78, 62), (104, 96, 86), (138, 128, 114), (70, 64, 56), (40, 38, 36)),
+    "forest": ((46, 82, 44), (92, 72, 52), (124, 98, 70), (58, 44, 32), (34, 26, 20)),
+    "citadel": ((64, 82, 54), (114, 92, 78), (150, 124, 104), (74, 58, 48), (42, 34, 30)),
+    "mountain": ((56, 84, 52), (96, 92, 86), (130, 124, 114), (62, 60, 56), (36, 36, 36)),
+    "mangrove": ((48, 80, 48), (88, 74, 56), (118, 100, 76), (56, 46, 36), (32, 28, 22)),
+    "rubber": ((54, 82, 42), (122, 68, 46), (158, 92, 62), (78, 42, 28), (44, 24, 18)),
+}
 
 
 @dataclass
@@ -39,7 +57,7 @@ class Interactable:
     act: Callable[[], None]
     ref: Any = None
     cost: int = 0
-    alt_act: Callable[[], None] | None = None   # chuột phải: xem chi tiết / tùy chọn phụ
+    alt_act: Callable[[], None] | None = None
 
 
 @dataclass
@@ -75,7 +93,7 @@ class DustPuff:
 
 
 class PixelWorld:
-    """Bộ điều khiển & trình vẽ toàn màn hình phong cách Kingdom Two Crowns."""
+    """Bộ điều khiển & trình vẽ toàn màn hình phong cách Kingdom Two Crowns + nhân vật Not Tonight."""
 
     def __init__(self, app):
         self.app = app
@@ -84,10 +102,12 @@ class PixelWorld:
         self.time = 0.0
         self.cam_x = 0.0
         self.player_x = SEG_W * 0.5
+        self.vel_x = 0.0
         self.facing = 1
         self.walk_anim = 0.0
         self.is_moving = False
         self.walk_target_x: float | None = None
+        self.walk_target_ref: Any = None
         self.pending_act: Callable[[], None] | None = None
         self.last_region = ""
         self.last_area_idx = -1
@@ -105,9 +125,17 @@ class PixelWorld:
         self.puffs: list[DustPuff] = []
         self._dust_cd = 0.0
         self._actor_x: dict[int, float] = {}
+        self._npc_vis: dict[int, list[float]] = {}   # id -> [cur_x, facing, anim, walking]
         self._comp_x: dict[int, float] = {}
         self._area_order: list[Any] = []
         self._seg_of_idx: dict[int, int] = {}
+        self._embank_cache: dict[str, Any] = {}
+        self._interaction_guard = False
+        self._explicit_area_change = False
+        self._modal_cooldown = 0.0
+        self._last_msg_count = 0
+        self._toast_text = ""
+        self._toast_t = 0.0
         self._particles: list[list[float]] = []
 
         pg = app.pg
@@ -115,9 +143,8 @@ class PixelWorld:
         self._tint = pg.Surface((VW, BG_H), pg.SRCALPHA)
         self._water_tint = pg.Surface((VW, WATER_H), pg.SRCALPHA)
         self._reflect_strip = pg.Surface((VW, WATER_H))
-        self._hud_bar = pg.Surface((16, 16), pg.SRCALPHA)
         self._particles = [
-            [(i * 73) % VW, (i * 41) % BG_H, 0.7 + (i % 5) * 0.18, (i * 19) % 100]
+            [(i * 73) % VW, (i * 41) % (GROUND_Y - 4), 0.7 + (i % 5) * 0.18, (i * 19) % 100]
             for i in range(56)
         ]
 
@@ -126,15 +153,52 @@ class PixelWorld:
     def reset_for_state(self, state) -> None:
         self.last_region = ""
         self.last_area_idx = -1
+        self.vel_x = 0.0
+        self.is_moving = False
         self.walk_target_x = None
+        self.walk_target_ref = None
         self.pending_act = None
+        self._interaction_guard = False
+        self._explicit_area_change = False
+        self._modal_cooldown = 0.0
         self.floats.clear()
         self.tracers.clear()
         self.puffs.clear()
         self._actor_x.clear()
+        self._npc_vis.clear()
         self._comp_x.clear()
         self.last_event_serial = max((e.serial for e in getattr(state, "events", ())), default=0)
+        self._last_msg_count = len(getattr(state, "messages", ()))
+        self._toast_text = ""
+        self._toast_t = 0.0
         self._sync_layout(state, snap=True)
+
+    def _order_areas(self, state) -> list[Any]:
+        rank = {pos: i for i, pos in enumerate(SNAKE_ORDER)}
+        all_areas = [a for a in areas.areas(state) if not a.blocked]
+        all_areas.sort(key=lambda a: (rank.get((a.col, a.row), 99), a.col, a.row))
+        return all_areas
+
+    def _run_interaction(self, fn: Callable[[], Any]) -> None:
+        """Bọc mọi tương tác tại chỗ (lục hòm, nhặt đồ, nói chuyện, lên xe...) để không bao giờ
+        gây giật camera sang khu vực khác nếu `areas.approach` bước chạm ranh giới ô."""
+        self._interaction_guard = True
+        try:
+            fn()
+        finally:
+            self._interaction_guard = False
+            st = self.app.state
+            if st is not None and st.world:
+                self.last_area_idx = areas.current(st).index
+
+    def _explicit_enter(self, st, idx: int) -> None:
+        """Chuyển khu có chủ đích (bấm trên bản đồ local hoặc nút khu vực)."""
+        self._explicit_area_change = True
+        self.walk_target_x = None
+        self.walk_target_ref = None
+        self.pending_act = None
+        self.vel_x = 0.0
+        self.app.act(lambda: areas.enter(st, idx))()
 
     def _sync_layout(self, state, snap: bool = False) -> None:
         if state is None:
@@ -147,8 +211,7 @@ class PixelWorld:
                 self.cam_x = 0.0
             return
 
-        all_areas = [a for a in areas.areas(state) if not a.blocked]
-        all_areas.sort(key=lambda a: (a.col, a.row))
+        all_areas = self._order_areas(state)
         self._area_order = all_areas
         self._seg_of_idx = {a.index: i for i, a in enumerate(all_areas)}
         here = areas.current(state)
@@ -159,34 +222,45 @@ class PixelWorld:
         if region_changed:
             self.last_region = state.region_id
             self.last_area_idx = here.index
+            self._explicit_area_change = False
             self.player_x = seg * SEG_W + SEG_W * 0.5
             self.cam_x = self._clamp_cam(self.player_x - VW * 0.5)
+            self.vel_x = 0.0
             self.walk_target_x = None
+            self.walk_target_ref = None
             self.pending_act = None
             self._comp_x.clear()
+            self._npc_vis.clear()
             reg = state.region
             self._show_banner(reg["name"], f"{reg['province']} · {here.name}")
-        elif area_changed or snap:
+        elif snap:
+            self.last_area_idx = here.index
+            self._explicit_area_change = False
+            self.player_x = seg * SEG_W + SEG_W * 0.5
+            self.cam_x = self._clamp_cam(self.player_x - VW * 0.5)
+            self.vel_x = 0.0
+        elif area_changed:
             old_seg = self._seg_of_idx.get(self.last_area_idx, seg)
             self.last_area_idx = here.index
-            if snap:
-                self.player_x = seg * SEG_W + SEG_W * 0.5
-                self.cam_x = self._clamp_cam(self.player_x - VW * 0.5)
-            else:
-                lo, hi = seg * SEG_W + 24, (seg + 1) * SEG_W - 24
-                if not (lo <= self.player_x <= hi):
-                    if seg > old_seg and abs(seg - old_seg) == 1:
-                        self.player_x = lo + 8
-                    elif seg < old_seg and abs(seg - old_seg) == 1:
-                        self.player_x = hi - 8
-                    else:
-                        self.player_x = seg * SEG_W + SEG_W * 0.5
+            # Khóa chống giật khu khi đang lục đồ / nhặt đồ / mở hộp thoại hoặc vừa đóng hộp thoại!
+            locked = (self._interaction_guard or bool(self.app.modals) or self._modal_cooldown > 0.0)
+            if locked and not self._explicit_area_change:
+                return
+            self._explicit_area_change = False
+            lo, hi = seg * SEG_W + 24, (seg + 1) * SEG_W - 24
+            if not (lo <= self.player_x <= hi):
+                if seg > old_seg and abs(seg - old_seg) == 1:
+                    self.player_x = lo + 8
+                elif seg < old_seg and abs(seg - old_seg) == 1:
+                    self.player_x = hi - 8
+                else:
+                    self.player_x = seg * SEG_W + SEG_W * 0.5
             self._show_banner(here.name, ", ".join(here.features[:2]) if here.features else "")
 
     def _show_banner(self, title: str, sub: str = "") -> None:
         self.banner_text = title
         self.banner_sub = sub
-        self.banner_t = 3.0
+        self.banner_t = 2.8
 
     def _world_width(self) -> float:
         return max(float(VW), len(self._area_order) * SEG_W)
@@ -205,20 +279,29 @@ class PixelWorld:
             tx = self.player_x if ev.target is state.player else self._actor_x.get(id(ev.target), self.player_x + 62)
             if ev.by_player:
                 self.facing = 1 if tx >= sx else -1
-                self.attack_pose_t = 0.24
+                self.attack_pose_t = 0.28
             if fx_on:
                 tkind = "blast" if ev.kind == "explosive" else ("bullet" if ev.ranged else "slash")
-                self.tracers.append(Tracer(sx, GROUND_Y - 16, tx, GROUND_Y - 16, tkind, 0.28, 0.28))
+                self.tracers.append(Tracer(sx, GROUND_Y - 22, tx, GROUND_Y - 22, tkind, 0.28, 0.28))
             if ev.hit:
                 if fx_on:
                     self.shake_t = max(self.shake_t, 0.16 if ev.damage >= 2 or ev.killed else 0.08)
                 txt = f"HẠ GỤC! -{ev.damage}" if ev.killed else f"-{ev.damage}"
                 col = PAL["crimson_h"] if ev.target is state.player else PAL["gold_h"]
-                self.floats.append(FloatText(tx, GROUND_Y - 34, txt, col, 1.1, 1.1))
+                self.floats.append(FloatText(tx, GROUND_Y - 42, txt, col, 1.1, 1.1))
             else:
-                self.floats.append(FloatText(tx, GROUND_Y - 32, "HỤT", PAL["white"], 0.75, 0.75))
+                self.floats.append(FloatText(tx, GROUND_Y - 40, "HỤT", PAL["white"], 0.75, 0.75))
 
-    # --- cập nhật 60 FPS & di chuyển đi ngang -----------------------------------------------
+        # Theo dõi tin nhắn mới để hiển thị gọn 1 dòng tự mờ (không che mặt nước)
+        msgs = getattr(state, "messages", ())
+        if len(msgs) > self._last_msg_count:
+            self._last_msg_count = len(msgs)
+            self._toast_text = msgs[-1]
+            self._toast_t = 4.5
+        elif len(msgs) < self._last_msg_count:
+            self._last_msg_count = len(msgs)
+
+    # --- cập nhật 60 FPS, quán tính di chuyển mượt & hành vi NPC ổn định --------------------
 
     def update(self, dt: float) -> None:
         st = self.app.state
@@ -233,6 +316,12 @@ class PixelWorld:
             self.attack_pose_t = max(0.0, self.attack_pose_t - dt)
         if self._dust_cd > 0:
             self._dust_cd = max(0.0, self._dust_cd - dt)
+        if self._toast_t > 0:
+            self._toast_t = max(0.0, self._toast_t - dt)
+        if self.app.modals:
+            self._modal_cooldown = 0.35
+        elif self._modal_cooldown > 0:
+            self._modal_cooldown = max(0.0, self._modal_cooldown - dt)
 
         self._sync_layout(st)
         self._sync_events(st)
@@ -247,28 +336,48 @@ class PixelWorld:
             self.puffs = [DustPuff(p.wx + p.vx * dt, p.wy + p.vy * dt, p.vx, p.vy, p.life - dt, p.max_life, p.color)
                           for p in self.puffs if p.life - dt > 0]
 
+        # Tạm dừng di chuyển nhân vật khi đang mở ngăn kéo hoặc hộp thoại
         can_move = (self.app.view == "hub" and not self.app.modals and not self.app.focus
                     and self.app.task is None and not st.game_over)
         in_fight = bool(st.world and areas.in_combat(st))
 
         dx = 0.0
         sprint = False
-        if can_move and not self.app.headless:
-            keys = self.pg.key.get_pressed()
-            if keys[self.pg.K_a] or keys[self.pg.K_LEFT]:
+        if can_move:
+            held = getattr(self.app, "_held_keys", set())
+            if "left" in held:
                 dx -= 1.0
-                self.walk_target_x = None
-                self.pending_act = None
-            if keys[self.pg.K_d] or keys[self.pg.K_RIGHT]:
+            if "right" in held:
                 dx += 1.0
+            if "shift" in held:
+                sprint = True
+            if not self.app.headless:
+                keys = self.pg.key.get_pressed()
+                if keys[self.pg.K_a] or keys[self.pg.K_LEFT]:
+                    dx = -1.0 if dx >= 0 else dx
+                if keys[self.pg.K_d] or keys[self.pg.K_RIGHT]:
+                    dx = 1.0 if dx <= 0 else dx
+                if (keys[self.pg.K_a] or keys[self.pg.K_LEFT]) and (keys[self.pg.K_d] or keys[self.pg.K_RIGHT]):
+                    dx = 0.0
+                if keys[self.pg.K_LSHIFT] or keys[self.pg.K_RSHIFT]:
+                    sprint = True
+            if dx != 0.0:
                 self.walk_target_x = None
+                self.walk_target_ref = None
                 self.pending_act = None
-            sprint = bool(keys[self.pg.K_LSHIFT] or keys[self.pg.K_RSHIFT])
 
-        if dx == 0.0 and can_move and self.walk_target_x is not None:
+        # Nếu người chơi click vào 1 NPC, bám theo vị trí mới nhất của NPC đó để không bao giờ trượt
+        if dx == 0.0 and can_move and self.walk_target_ref is not None:
+            ref_x = self._actor_x.get(id(self.walk_target_ref))
+            if ref_x is not None:
+                self.walk_target_x = ref_x - (20.0 if ref_x > self.player_x else -20.0)
+
+        if dx == 0.0 and can_move and self.walk_target_x is not None and not in_fight:
             diff = self.walk_target_x - self.player_x
-            if abs(diff) <= 7.0:
+            if abs(diff) <= 8.0:
                 self.walk_target_x = None
+                self.walk_target_ref = None
+                self.vel_x = 0.0
                 act = self.pending_act
                 self.pending_act = None
                 if act is not None:
@@ -276,40 +385,58 @@ class PixelWorld:
             else:
                 dx = 1.0 if diff > 0 else -1.0
 
-        base_speed = 92.0
+        max_speed = 96.0
         if st.vehicle is not None:
-            base_speed = 118.0 + st.vehicle.tiles * 22.0
+            max_speed = 128.0 + st.vehicle.tiles * 24.0
         elif sprint:
-            base_speed = 144.0
+            max_speed = 148.0
 
-        if dx != 0.0 and not in_fight:
+        # Quán tính tăng tốc / hãm tốc mượt kiểu Kingdom Two Crowns
+        if dx != 0.0 and not in_fight and can_move:
+            target_v = dx * max_speed
+            accel = 10.5 if st.vehicle is None else 8.5
+            self.vel_x += (target_v - self.vel_x) * min(1.0, dt * accel)
             self.facing = 1 if dx > 0 else -1
-            self.player_x = max(14.0, min(self._world_width() - 14.0, self.player_x + dx * base_speed * dt))
+        else:
+            self.vel_x *= max(0.0, 1.0 - min(1.0, dt * 13.0))
+            if abs(self.vel_x) < 4.0:
+                self.vel_x = 0.0
+
+        if abs(self.vel_x) > 3.0 and not in_fight and can_move:
+            self.player_x = max(14.0, min(self._world_width() - 14.0, self.player_x + self.vel_x * dt))
             self.is_moving = True
-            self.walk_anim += dt * (11.5 if (sprint or st.vehicle) else 8.2)
-            # Sinh hạt bụi nhỏ dưới chân / vó ngựa khi phi nhanh
-            if self._dust_cd <= 0 and (sprint or st.vehicle is not None):
-                self._dust_cd = 0.12 if st.vehicle else 0.18
-                self.puffs.append(DustPuff(self.player_x - self.facing * 8, GROUND_Y - 1,
-                                           -self.facing * 14.0, -7.0, 0.45, 0.45, (176, 158, 128)))
+            speed_ratio = abs(self.vel_x) / 96.0
+            self.walk_anim += dt * (8.5 * max(0.75, speed_ratio))
+            # Bụi đất nhỏ dưới gót chân / vó ngựa khi chạy hoặc cưỡi thú
+            if self._dust_cd <= 0 and (abs(self.vel_x) > 105.0 or st.vehicle is not None):
+                self._dust_cd = 0.11 if st.vehicle else 0.17
+                self.puffs.append(DustPuff(
+                    self.player_x - self.facing * 9, GROUND_Y - 1,
+                    -self.facing * (16.0 if st.vehicle else 11.0), -8.0,
+                    0.42, 0.42, (186, 166, 134),
+                ))
             self._check_area_crossing(st)
         else:
             self.is_moving = False
-            self.walk_anim += dt * 1.6
+            self.walk_anim += dt * 2.2
 
-        # Đồng đội bám theo sau lưng người chơi mượt mà kiểu Kingdom
+        # Đồng đội bước theo sau lưng mượt mà
         for idx, comp in enumerate(st.companions()):
             cid = id(comp)
             target = self.player_x - self.facing * (28 + idx * 22)
             cur = self._comp_x.get(cid, target)
             self._comp_x[cid] = cur + (target - cur) * min(1.0, dt * 6.5)
 
-        # Camera mượt kiểu Kingdom có khoảng nhìn trước hướng chạy
-        look_ahead = self.facing * (44.0 if not in_fight else 22.0)
-        desired_cam = self._clamp_cam(self.player_x + look_ahead - VW * 0.5)
-        self.cam_x += (desired_cam - self.cam_x) * min(1.0, dt * 6.0)
+        # Cập nhật chuyển động NPC mượt (dừng bước & quay mặt về phía người chơi khi lại gần!)
+        if can_move and st.world:
+            self._update_npc_motion(st, dt)
 
-        # Cập nhật hạt thời tiết
+        # Camera mượt kiểu Kingdom với khoảng nhìn trước theo hướng chạy
+        look_ahead = self.facing * (48.0 if not in_fight else 22.0)
+        desired_cam = self._clamp_cam(self.player_x + look_ahead - VW * 0.5)
+        self.cam_x += (desired_cam - self.cam_x) * min(1.0, dt * 5.8)
+
+        # Hạt thời tiết (mưa / giông / sương / đom đóm)
         wfx = self.app.settings.weather_fx
         if wfx != "off":
             n_part = len(self._particles) if wfx == "full" else 22
@@ -319,11 +446,62 @@ class PixelWorld:
                 vx = -68.0 if wid == "giong" else -28.0
                 for p in self._particles[:n_part]:
                     p[0] = (p[0] + vx * p[2] * dt) % VW
-                    p[1] = (p[1] + vy * p[2] * dt) % BG_H
+                    p[1] = (p[1] + vy * p[2] * dt) % GROUND_Y
             elif wid == "suong_khoi" or (st.climate and st.climate.phase in ("dusk", "night")):
                 for p in self._particles[:min(n_part, 16)]:
                     p[0] = (p[0] + (10.0 if wid == "suong_khoi" else 6.0) * p[2] * dt) % VW
-                    p[1] = (p[1] + math.sin(self.time * 2.0 + p[3]) * 5.0 * dt) % (BG_H - 18)
+                    p[1] = (p[1] + math.sin(self.time * 2.0 + p[3]) * 5.0 * dt) % (GROUND_Y - 14)
+
+    def _map_x(self, area_obj, seg_idx: int, pos) -> float:
+        x0, _, x1, _ = area_obj.rect
+        frac = (pos[0] - x0) / max(1, (x1 - x0 - 1))
+        return seg_idx * SEG_W + 26.0 + max(0.0, min(1.0, frac)) * (SEG_W - 52.0)
+
+    def _update_npc_motion(self, st, dt: float) -> None:
+        in_fight = areas.in_combat(st)
+        foe_set = set(areas.foes(st)) if in_fight else set()
+        nearest_ref = self.nearest.ref if self.nearest is not None else None
+
+        for seg_idx, a in enumerate(self._area_order):
+            x0 = seg_idx * SEG_W
+            for e in areas.people(st, a):
+                if e in st.allies or e in foe_set:
+                    continue
+                eid = id(e)
+                base_x = self._map_x(a, seg_idx, e.pos)
+                slot = self._npc_vis.get(eid)
+                if slot is None:
+                    slot = [base_x, -1.0 if base_x > self.player_x else 1.0, (abs(hash(e.name)) % 8), 0.0]
+                    self._npc_vis[eid] = slot
+                cur_x, face, anim, _ = slot
+
+                if e.dying:
+                    slot[0], slot[1], slot[3] = base_x, 1.0, 0.0
+                    continue
+
+                is_merchant = getattr(e, "role", "") == camps.MERCHANT
+                is_close = (abs(cur_x - self.player_x) < 58.0 or e is self.walk_target_ref or e is nearest_ref)
+
+                if is_merchant or is_close:
+                    # Đứng yên gọn gàng và quay mặt nhìn người chơi để bấm [E] / click cực ổn định
+                    slot[1] = -1.0 if cur_x > self.player_x else 1.0
+                    slot[2] = anim + dt * 2.0
+                    slot[3] = 0.0
+                    continue
+
+                seed_p = (abs(hash(e.name)) & 255) * 0.13
+                amp = 14.0 if "human" in e.tags else 22.0
+                target_x = max(x0 + 20.0, min(x0 + SEG_W - 20.0, base_x + math.sin(self.time * 0.42 + seed_p) * amp))
+                diff = target_x - cur_x
+                if abs(diff) > 1.2:
+                    step = max(-18.0 * dt, min(18.0 * dt, diff))
+                    slot[0] = cur_x + step
+                    slot[1] = 1.0 if step >= 0 else -1.0
+                    slot[2] = anim + dt * 5.8
+                    slot[3] = 1.0
+                else:
+                    slot[2] = anim + dt * 2.0
+                    slot[3] = 0.0
 
     def _check_area_crossing(self, st) -> None:
         if not st.world or not self._area_order:
@@ -334,17 +512,23 @@ class PixelWorld:
             return
         dest = self._area_order[new_seg]
         before = areas.current(st).index
+        self._explicit_area_change = True
         self.app.act(lambda: areas.enter(st, dest.index))()
+        self._explicit_area_change = False
         after = areas.current(st).index
         if after == before:
             lo, hi = cur_seg * SEG_W + 20, (cur_seg + 1) * SEG_W - 20
             self.player_x = max(lo, min(hi, self.player_x))
+            self.vel_x = 0.0
             self.walk_target_x = None
+            self.walk_target_ref = None
             self.pending_act = None
         else:
             self.last_area_idx = after
             if areas.in_combat(st):
+                self.vel_x = 0.0
                 self.walk_target_x = None
+                self.walk_target_ref = None
                 self.pending_act = None
                 self._show_banner("BỊ PHỤC KÍCH!", areas.current(st).name)
             else:
@@ -354,6 +538,10 @@ class PixelWorld:
 
     def interact_nearest(self) -> bool:
         if self.nearest is not None and not self.app.modals:
+            self.vel_x = 0.0
+            self.walk_target_x = None
+            self.walk_target_ref = None
+            self.pending_act = None
             self.nearest.act()
             return True
         return False
@@ -370,24 +558,30 @@ class PixelWorld:
         wx = self.cam_x + vx
 
         best = None
-        best_d = 22.0
+        best_d = 26.0
         for it in self.interactables:
             d = abs(it.wx - wx)
-            if d < best_d and abs(vy - (it.wy - 18)) < 36:
+            if d < best_d and abs(vy - (it.wy - 22)) < 42:
                 best_d = d
                 best = it
         if best is not None:
             action = best.alt_act if (button == 3 and best.alt_act is not None) else best.act
             in_fight = bool(st.world and areas.in_combat(st))
-            if button == 3 or in_fight or abs(best.wx - self.player_x) <= 38:
+            if button == 3 or in_fight or abs(best.wx - self.player_x) <= 44:
+                self.vel_x = 0.0
+                self.walk_target_x = None
+                self.walk_target_ref = None
+                self.pending_act = None
                 action()
             else:
-                self.walk_target_x = best.wx - (20 if best.wx > self.player_x else -20)
+                self.walk_target_ref = best.ref if best.kind in ("npc", "dying") else None
+                self.walk_target_x = best.wx - (20.0 if best.wx > self.player_x else -20.0)
                 self.pending_act = action
             return True
 
         if button == 1 and not (st.world and areas.in_combat(st)):
             self.walk_target_x = max(14.0, min(self._world_width() - 14.0, wx))
+            self.walk_target_ref = None
             self.pending_act = None
         return True
 
@@ -397,7 +591,7 @@ class PixelWorld:
         from game.ui import hub, modals
         lm_list: list[tuple[float, str, bool]] = []
         prop_list: list[tuple[float, str, str, Interactable | None]] = []
-        actor_list: list[tuple[float, Any, str, int]] = []   # (wx, actor, pose, facing)
+        actor_list: list[tuple[float, Any, str, int, int]] = []   # (wx, actor, pose, facing, frame)
         inter: list[Interactable] = []
 
         if not st.world:
@@ -405,7 +599,7 @@ class PixelWorld:
             for i, e in enumerate(foes):
                 ex = self.player_x + 48 + i * 26
                 self._actor_x[id(e)] = ex
-                actor_list.append((ex, e, "idle", -1))
+                actor_list.append((ex, e, "idle", -1, int(self.time * 2.5) % 4))
             return lm_list, prop_list, actor_list, inter
 
         here = areas.current(st)
@@ -416,26 +610,20 @@ class PixelWorld:
         base = bases.get_map(st).get(st.region_id)
         settle = st.settlement_here()
 
-        def map_x(area_obj, seg_idx: int, pos) -> float:
-            x0, _, x1, _ = area_obj.rect
-            frac = (pos[0] - x0) / max(1, (x1 - x0 - 1))
-            return seg_idx * SEG_W + 26.0 + max(0.0, min(1.0, frac)) * (SEG_W - 52.0)
-
         for seg_idx, a in enumerate(self._area_order):
             x0 = seg_idx * SEG_W
             mid = x0 + SEG_W * 0.5
             is_here = a.index == here.index
 
-            # Công trình kiến trúc Gemini đặt tách thoáng để mỗi công trình nổi bật trọn vẹn
             if a.kind == "camp":
                 lm_list.append((mid - 74, "camp", True))
                 if camp and camp.tavern and camp.tavern_pos and a.contains(camp.tavern_pos):
-                    lm_list.append((mid + 64, "tavern", True))
+                    lm_list.append((mid + 66, "tavern", True))
                 else:
-                    lm_list.append((mid + 68, "market", False))
+                    lm_list.append((mid + 70, "market", False))
             elif a.kind == "settlement" or (settle and a.contains(settle.pos)):
                 lm_list.append((mid, "settlement", True))
-                if is_here and not in_fight:
+                if is_here and not in_fight and settle is not None:
                     inter.append(Interactable(mid, GROUND_Y, "settlement", "Quản lý khu định cư", settle.name, "good",
                                               lambda: self.app.go("camp", tab="settle")))
             elif a.kind == "base" or (base and base.center and a.contains(base.center)):
@@ -443,12 +631,12 @@ class PixelWorld:
             elif any("quán" in f for f in a.features):
                 lm_list.append((mid, "tavern", True))
             elif is_here and settle is None and not in_fight and a.kind in ("open", "field", "forest", "terrace"):
-                # Chỗ nhóm lửa dựng trại ngay trên đường kiểu Kingdom Two Crowns!
                 cost = st.data.settlements["found_cost"]
                 if len(st.settlements) < st.data.settlements["max_settlements"]:
                     it = Interactable(mid, GROUND_Y, "campfire_site", f"Dựng trại định cư ({cost} quan)",
                                       "Bãi đất trống", "good",
-                                      self.app.act(lambda: st.command("found")), cost=cost)
+                                      lambda: self._run_interaction(self.app.act(lambda: st.command("found"))),
+                                      cost=cost)
                     inter.append(it)
                     prop_list.append((mid, "campfire_site", "Dựng trại", it))
 
@@ -456,12 +644,13 @@ class PixelWorld:
                 lm_list.append((x0 + 4, "signpost", False))
 
             for box in areas.boxes(st, a):
-                bx = map_x(a, seg_idx, box.pos)
+                bx = self._map_x(a, seg_idx, box.pos)
                 done = st.search_done(box.pos) and st.search_box(box.pos).pile.empty
                 it = None
                 if is_here and not done and not in_fight:
                     it = Interactable(bx, GROUND_Y, "container", "Lục", st.search_name(box.pos), "item",
-                                      lambda p=box.pos: self.app.modal(modals.search(p)), box)
+                                      lambda p=box.pos: self._run_interaction(lambda: self.app.modal(modals.search(p))),
+                                      box)
                     inter.append(it)
                 prop_list.append((bx, "container", st.search_name(box.pos), it))
 
@@ -469,92 +658,99 @@ class PixelWorld:
                 box = st.search_box(e.pos)
                 if box is None:
                     continue
-                cx = map_x(a, seg_idx, e.pos)
+                cx = self._map_x(a, seg_idx, e.pos)
                 done = st.search_done(e.pos) and box.pile.empty
                 it = None
                 if is_here and not done and not in_fight:
                     it = Interactable(cx, GROUND_Y, "corpse", "Lục xác", f"Xác {e.name}", "item",
-                                      lambda p=e.pos: self.app.modal(modals.search(p)), e)
+                                      lambda p=e.pos: self._run_interaction(lambda: self.app.modal(modals.search(p))),
+                                      e)
                     inter.append(it)
                 prop_list.append((cx, "corpse", f"Xác {e.name}", it))
 
             for p in areas.piles(st, a):
-                px = map_x(a, seg_idx, p)
+                px = self._map_x(a, seg_idx, p)
                 it = None
                 if is_here and not in_fight:
                     it = Interactable(px, GROUND_Y, "pile", "Nhặt", "Đồ rơi trên đất", "item",
-                                      lambda p=p: self.app.modal(modals.pickup(p)), p)
+                                      lambda p=p: self._run_interaction(lambda: self.app.modal(modals.pickup(p))),
+                                      p)
                     inter.append(it)
                 prop_list.append((px, "pile", "Đồ rơi", it))
 
             for v in st.vehicles:
                 if a.contains(v.pos) and v is not st.vehicle:
-                    vx = map_x(a, seg_idx, v.pos)
+                    vx = self._map_x(a, seg_idx, v.pos)
                     it = None
                     if is_here and not in_fight:
                         it = Interactable(vx, GROUND_Y, "vehicle", f"Lên {v.name}", v.name, "good",
-                                          self.app.act(lambda v=v: hub._board(st, v)), v)
+                                          lambda v=v: self._run_interaction(self.app.act(lambda: hub._board(st, v))),
+                                          v)
                         inter.append(it)
                     prop_list.append((vx, f"vehicle:{v.kind}", v.name, it))
 
             if is_here and not in_fight:
                 clue = hub._clue_here(st, a)
                 if clue is not None:
-                    qx = map_x(a, seg_idx, clue)
+                    qx = self._map_x(a, seg_idx, clue)
                     it = Interactable(qx, GROUND_Y, "clue", "Xem manh mối", "Manh mối", "quest",
-                                      self.app.act(lambda p=clue: areas.approach(st, p, 1) and st.command("clue")))
+                                      lambda p=clue: self._run_interaction(
+                                          self.app.act(lambda: areas.approach(st, p, 1) and st.command("clue"))))
                     inter.append(it)
                     prop_list.append((qx, "clue", "Manh mối", it))
                 haunt = hub._haunt_here(st, a)
                 if haunt is not None:
-                    hx = map_x(a, seg_idx, haunt.anchor)
+                    hx = self._map_x(a, seg_idx, haunt.anchor)
                     it = Interactable(hx, GROUND_Y, "haunt", "Làm lễ trừ tà", haunt.case.place, "quest",
-                                      lambda anc=haunt.anchor: hub._ritual(self.app, anc))
+                                      lambda anc=haunt.anchor: self._run_interaction(lambda: hub._ritual(self.app, anc)))
                     inter.append(it)
                     prop_list.append((hx, "haunt", "Nơi bị ám", it))
 
-            # NPC sống động: dân làng/lính canh tản bộ nhẹ qua lại trong khu
             for e in areas.people(st, a):
                 if e in st.allies or e in foe_set:
                     continue
-                base_x = map_x(a, seg_idx, e.pos)
+                eid = id(e)
+                base_x = self._map_x(a, seg_idx, e.pos)
+                slot = self._npc_vis.get(eid)
+                if slot is None:
+                    slot = [base_x, -1.0 if base_x > self.player_x else 1.0, (abs(hash(e.name)) % 8), 0.0]
+                    self._npc_vis[eid] = slot
+                ex = slot[0]
+                eface = 1 if slot[1] >= 0 else -1
                 if e.dying:
-                    ex, pose, eface = base_x, "dying", 1
-                elif getattr(e, "role", "") == camps.MERCHANT:
-                    ex, pose, eface = base_x, "idle", (-1 if base_x > self.player_x else 1)
+                    pose, fr = "dying", 0
+                elif slot[3] > 0.5:
+                    pose, fr = "walk", int(slot[2]) % 8
                 else:
-                    seed_p = (hash(e.name) & 255) * 0.1
-                    sway = math.sin(self.time * 0.45 + seed_p)
-                    vel = math.cos(self.time * 0.45 + seed_p)
-                    amp = 14.0 if "human" in e.tags else 22.0
-                    ex = max(x0 + 18.0, min(x0 + SEG_W - 18.0, base_x + sway * amp))
-                    pose = "walk" if abs(vel) > 0.25 else "idle"
-                    eface = 1 if vel >= 0 else -1
-                self._actor_x[id(e)] = ex
-                actor_list.append((ex, e, pose, eface))
+                    pose, fr = "idle", int(slot[2]) % 4
+                self._actor_x[eid] = ex
+                actor_list.append((ex, e, pose, eface, fr))
                 if is_here and not in_fight:
                     alt = lambda e=e: self.app.modal(modals.person(e))
                     if e.dying:
                         it = Interactable(ex, GROUND_Y, "dying", "Cứu / Xử lý", e.name, "bad", alt, e, alt_act=alt)
                     elif hub.can_talk(st, e):
                         lbl = hub.talk_label(st, e)
-                        it = Interactable(ex, GROUND_Y, "npc", lbl, e.name,
-                                          "good" if getattr(e, "role", "") == camps.MERCHANT else "accent",
-                                          self.app.act(lambda e=e: hub.do_talk(self.app, e)), e, alt_act=alt)
+                        it = Interactable(
+                            ex, GROUND_Y, "npc", lbl, e.name,
+                            "good" if getattr(e, "role", "") == camps.MERCHANT else "accent",
+                            lambda e=e: self._run_interaction(self.app.act(lambda: hub.do_talk(self.app, e))),
+                            e, alt_act=alt,
+                        )
                     else:
                         it = Interactable(ex, GROUND_Y, "npc", "Quan sát", e.name,
                                           "bad" if st.hostile(e) else "accent", alt, e, alt_act=alt)
                     inter.append(it)
 
-        # Giao tranh: dàn đội hình đúng tầm melee / near / far ngay trên đường đi ngang
+        # Giao tranh: dàn đội hình đúng tầm melee / near / far trên con đường đi ngang
         if foes:
-            band_dx = {"melee": 38.0, "near": 84.0, "far": 134.0}
+            band_dx = {"melee": 40.0, "near": 86.0, "far": 134.0}
             for i, e in enumerate(foes):
                 band = band_for_distance(st.data, distance(st.player.pos, e.pos)) or "far"
                 side = 1 if (self.player_x + 145 < self._world_width()) else -1
                 ex = max(18.0, min(self._world_width() - 18.0, self.player_x + side * (band_dx[band] + i * 22.0)))
                 self._actor_x[id(e)] = ex
-                actor_list.append((ex, e, "idle", -side))
+                actor_list.append((ex, e, "idle", -side, int(self.time * 2.5 + i) % 4))
                 held = st.player.character.weapon
                 ranged = held is not None and held.range != "melee" and st.ammo_left(st.player) > 0
                 verb = "Bắn" if ranged else "Đánh"
@@ -577,6 +773,47 @@ class PixelWorld:
 
         return lm_list, prop_list, actor_list, inter
 
+    # --- bờ kè đá-đất nổi kiểu Kingdom Two Crowns (lưu đệm 256×18, 0 tốn CPU) ----------------
+
+    def _embankment_tile(self, biome: str):
+        surf = self._embank_cache.get(biome)
+        if surf is not None:
+            return surf
+        pg = self.pg
+        tw, th = 256, WATER_Y - GROUND_Y
+        s = pg.Surface((tw, th))
+        grass, stone, stone_h, stone_s, mortar = EMBANK_THEMES.get(biome, EMBANK_THEMES["rice"])
+        s.fill(mortar)
+        # Lớp đường đất & viền cỏ trên đỉnh bờ kè (y = 0..3)
+        pg.draw.rect(s, stone_h, (0, 0, tw, 2))
+        pg.draw.rect(s, stone, (0, 2, tw, 2))
+        for x in range(0, tw, 6):
+            gh = 1 + ((x * 7) % 3)
+            pg.draw.rect(s, grass, (x, 0, 3, min(2, gh)))
+            if (x // 6) % 3 == 0:
+                pg.draw.rect(s, (min(255, grass[0] + 24), min(255, grass[1] + 28), min(255, grass[2] + 16)),
+                             (x + 1, 0, 1, 1))
+        # 2 hàng đá hộc / gạch đất cổ xếp so le có mạch vữa tối + vệt sáng cạnh trên
+        rows = [(4, 6, 0), (11, 5, 10)]
+        for ry, rh, xoff in rows:
+            x = -xoff
+            idx = 0
+            while x < tw:
+                bw = 14 + ((idx * 11 + ry * 3) % 10)
+                bx = x + 1
+                col = stone if (idx % 3 != 0) else stone_s
+                if idx % 5 == 0:
+                    col = stone_h
+                pg.draw.rect(s, col, (bx, ry, bw - 2, rh))
+                pg.draw.line(s, stone_h, (bx + 1, ry), (bx + bw - 4, ry), 1)
+                pg.draw.line(s, stone_s, (bx, ry + rh - 1), (bx + bw - 3, ry + rh - 1), 1)
+                x += bw
+                idx += 1
+        # Bóng mép nước ở 2 pixel đáy bờ kè
+        pg.draw.rect(s, (22, 20, 22), (0, th - 2, tw, 2))
+        self._embank_cache[biome] = s
+        return s
+
     # --- vẽ toàn màn hình Kingdom Two Crowns ------------------------------------------------
 
     def draw(self, rect, cv, show_hud: bool = True) -> None:
@@ -591,12 +828,21 @@ class PixelWorld:
         lm_list, prop_list, actor_list, inter = self._build_entities(st)
         self.interactables = inter
 
+        # Chọn mục tiêu tương tác gần nhất có độ trễ 14px (hysteresis) để nhãn [E] không nhấp nháy
+        in_fight = bool(st.world and areas.in_combat(st))
+        max_d = 48.0 if not in_fight else 155.0
+        prev_ref = self.nearest.ref if self.nearest is not None else None
+        prev_kind = self.nearest.kind if self.nearest is not None else ""
         self.nearest = None
-        best_d = 46.0 if not (st.world and areas.in_combat(st)) else 155.0
+        best_score = max_d
         for it in inter:
             d = abs(it.wx - self.player_x)
-            if d < best_d:
-                best_d = d
+            if d > max_d:
+                continue
+            bonus = 14.0 if (prev_ref is not None and it.ref is prev_ref and it.kind == prev_kind) else 0.0
+            score = d - bonus
+            if score < best_score:
+                best_score = score
                 self.nearest = it
 
         shake_x = int(math.sin(self.time * 65.0) * 3.0) if (self.shake_t > 0 and self.app.settings.combat_fx) else 0
@@ -609,18 +855,28 @@ class PixelWorld:
         light = st.climate.light if st.climate else 100
         wid = st.climate.weather_id if st.climate else "nang"
 
-        # 1. Nền panorama parallax 0.52x liền mạch
+        # 1. Nền panorama parallax 0.48x khâu liền mạch không mối nối (cắt gọn tới chân bờ kè)
         bg = self.atlas.biome_bg(biome)
         bg_w = bg.get_width()
-        off = int(cam * 0.52) % bg_w
-        sc.blit(bg, (-off, 0))
+        off = int(cam * 0.48) % bg_w
+        sc.blit(bg, (-off, 0), (0, 0, bg_w, GROUND_Y + 2))
         if bg_w - off < VW:
-            sc.blit(bg, (bg_w - off, 0))
+            sc.blit(bg, (bg_w - off, 0), (0, 0, bg_w, GROUND_Y + 2))
 
-        # 2. Mây trôi nhẹ, chim bay ban ngày, trăng & sao ban đêm
+        # 2. Bầu trời sống động: mây trôi, chim bay ban ngày, trăng & sao ban đêm
         self._draw_sky_life(sc, phase, wid, cam)
 
-        # 3. Công trình mốc (ảnh pixel art Gemini tách nền!)
+        # 3. Bờ kè đá-đất nổi kiểu Kingdom Two Crowns cuộn 1:1 theo camera!
+        emb = self._embankment_tile(biome)
+        ew = emb.get_width()
+        eoff = int(cam) % ew
+        sc.blit(emb, (-eoff, GROUND_Y))
+        if ew - eoff < VW:
+            sc.blit(emb, (ew - eoff, GROUND_Y))
+        if ew * 2 - eoff < VW:
+            sc.blit(emb, (ew * 2 - eoff, GROUND_Y))
+
+        # 4. Công trình mốc (ảnh pixel art Gemini tách nền đặt chắc trên bờ kè)
         anim_f = int(self.time * 3.5)
         lit_spots: list[tuple[int, int]] = []
         for lx, lkind, has_light in lm_list:
@@ -628,15 +884,14 @@ class PixelWorld:
             sw, sh = surf.get_size()
             sx = int(lx - cam) - sw // 2
             if -sw <= sx <= VW + 20:
-                sc.blit(surf, (sx, GROUND_Y - sh + 4))
+                sc.blit(surf, (sx, GROUND_Y - sh + 3))
                 if has_light and phase in ("dusk", "night"):
                     lit_spots.append((int(lx - cam), GROUND_Y - sh // 3))
-                # Tia lửa trại bập bùng ở khu định cư
                 if lkind == "settlement" and (anim_f % 2 == 0):
                     fy = GROUND_Y - 12 - (anim_f % 4) * 2
                     sc.set_at((max(0, min(VW - 1, int(lx - cam))), fy), PAL["fire_h"])
 
-        # 4. Đồ vật & phương tiện đang đỗ
+        # 5. Đồ vật & phương tiện đang đỗ
         for px, pkind, _, it in prop_list:
             sx = int(px - cam)
             if -50 <= sx <= VW + 50:
@@ -645,61 +900,67 @@ class PixelWorld:
                     vk = pkind.split(":", 1)[1]
                     vs = self.atlas.vehicle_sprite(vk, 0, 1, None)
                     sw, sh = vs.get_size()
-                    sc.blit(vs, (sx - sw // 2, GROUND_Y - sh + 4))
+                    sc.blit(vs, (sx - sw // 2, GROUND_Y - sh + 5))
                 else:
                     ps = self.atlas.prop(pkind, highlight=hi)
                     sw, sh = ps.get_size()
                     sc.blit(ps, (sx - sw // 2, GROUND_Y - sh + 2))
 
-        # 5. NPC & Kẻ địch
-        npc_f = int(self.time * 4.5) % 6
-        for ex, e, pose, eface in actor_list:
+        # 6. NPC & Kẻ địch (tạo hình cao thanh mảnh kiểu Not Tonight, 8 nhịp mượt)
+        for ex, e, pose, eface, fr in actor_list:
             sx = int(ex - cam)
             if -40 <= sx <= VW + 40:
                 style = self.atlas.actor_style(st, e)
-                sp = self.atlas.actor_sprite(style, pose, npc_f, eface)
+                sp = self.atlas.actor_sprite(style, pose, fr, eface)
                 sw, sh = sp.get_size()
-                sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 2))
+                sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
                 c = e.character
                 if (st.hostile(e) or c.health < c.health_max) and not e.dying:
                     bw = 18
-                    hx, hy = sx - bw // 2, GROUND_Y - sh - 3
+                    hx, hy = sx - bw // 2, GROUND_Y - sh - 2
                     pg.draw.rect(sc, PAL["outline"], (hx - 1, hy - 1, bw + 2, 4))
                     frac = max(0.0, min(1.0, c.health / max(1, c.health_max)))
                     pg.draw.rect(sc, PAL["crimson_h"] if st.hostile(e) else PAL["green"], (hx, hy, max(1, int(bw * frac)), 2))
 
-        # 6. Đồng đội bước theo sau lưng người chơi
+        # 7. Đồng đội bước theo sau lưng người chơi (8 nhịp đi bộ)
+        pf8 = int(self.walk_anim) % 8
         for comp in st.companions():
             cx = self._comp_x.get(id(comp), self.player_x - 28 * self.facing)
             sx = int(cx - cam)
             if -36 <= sx <= VW + 36:
                 cstyle = self.atlas.actor_style(st, comp)
-                sp = self.atlas.actor_sprite(cstyle, "walk" if self.is_moving else "idle", int(self.walk_anim) % 6, self.facing)
+                sp = self.atlas.actor_sprite(cstyle, "walk" if self.is_moving else "idle", pf8, self.facing)
                 sw, sh = sp.get_size()
-                sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 2))
+                sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
 
-        # 7. Nhân vật chính (đi bộ áo choàng bay hoặc cưỡi ngựa phi 6 nhịp!)
+        # 8. Nhân vật chính (đi bộ Not Tonight 8 nhịp hoặc cưỡi ngựa Kingdom 8 nhịp phi!)
         psx = int(self.player_x - cam)
         pstyle = self.atlas.actor_style(st, st.player)
-        pf = int(self.walk_anim) % 6
         if st.vehicle is not None:
-            vs = self.atlas.vehicle_sprite(st.vehicle.kind, pf if self.is_moving else 0, self.facing, pstyle)
+            vs = self.atlas.vehicle_sprite(st.vehicle.kind, pf8 if self.is_moving else 0, self.facing, pstyle)
             sw, sh = vs.get_size()
-            sc.blit(vs, (psx - sw // 2, GROUND_Y - sh + 4))
+            sc.blit(vs, (psx - sw // 2, GROUND_Y - sh + 5))
         else:
             ppose = "attack" if self.attack_pose_t > 0 else ("walk" if self.is_moving else "idle")
-            sp = self.atlas.actor_sprite(pstyle, ppose, pf, self.facing)
+            sp = self.atlas.actor_sprite(pstyle, ppose, pf8, self.facing)
             sw, sh = sp.get_size()
-            sc.blit(sp, (psx - sw // 2, GROUND_Y - sh + 2))
+            sc.blit(sp, (psx - sw // 2, GROUND_Y - sh + 3))
 
-        # 8. Hạt bụi chân ngựa / bước chạy
+        # Mũi tên nhỏ nhấp nhô trên đầu mục tiêu tương tác gần nhất (dễ nhận biết cực chuẩn)
+        if self.nearest is not None and not self.app.modals and not in_fight:
+            nx = int(self.nearest.wx - cam)
+            if 6 <= nx <= VW - 6:
+                ny = GROUND_Y - 52 + int(math.sin(self.time * 6.0) * 2)
+                pg.draw.polygon(sc, PAL["gold_h"], [(nx - 3, ny), (nx + 3, ny), (nx, ny + 4)])
+
+        # 9. Hạt bụi chân ngựa / bước chạy
         for pf_d in self.puffs:
             dx_s = int(pf_d.wx - cam)
             if 0 <= dx_s < VW:
                 r_p = 2 if pf_d.life > pf_d.max_life * 0.4 else 1
                 pg.draw.circle(sc, pf_d.color, (dx_s, int(pf_d.wy)), r_p)
 
-        # 9. Hiệu ứng giao tranh
+        # 10. Hiệu ứng giao tranh
         for tr in self.tracers:
             x0, x1 = int(tr.x0 - cam), int(tr.x1 - cam)
             y0, y1 = int(tr.y0), int(tr.y1)
@@ -715,47 +976,45 @@ class PixelWorld:
             else:
                 pg.draw.arc(sc, PAL["white"], (x1 - 12, y1 - 12, 24, 24), -1.0, 1.2, 2)
 
-        # 10. Bóng cỏ/lau sậy tiền cảnh parallax 1.12x dọc bờ sông
-        fg_off = int(cam * 1.12)
-        for gx in range(-(fg_off % 36), VW + 36, 36):
-            gh = 4 + ((gx + fg_off) // 36 * 7) % 5
-            pg.draw.line(sc, (22, 30, 24), (gx, WATER_Y - 1), (gx - 2, WATER_Y - gh), 1)
-            pg.draw.line(sc, (26, 36, 28), (gx + 3, WATER_Y - 1), (gx + 5, WATER_Y - gh + 1), 1)
+        # 11. Bụi cỏ / lau sậy tiền cảnh parallax 1.08x dọc chân bờ kè
+        fg_off = int(cam * 1.08)
+        for gx in range(-(fg_off % 44), VW + 44, 44):
+            gh = 3 + ((gx + fg_off) // 44 * 5) % 4
+            pg.draw.line(sc, (26, 38, 24), (gx, GROUND_Y + 1), (gx - 2, GROUND_Y - gh), 1)
+            pg.draw.line(sc, (32, 46, 28), (gx + 3, GROUND_Y + 1), (gx + 4, GROUND_Y - gh + 1), 1)
 
-        # 11. Ánh sáng ngày/đêm + quầng đèn lồng ấm kiểu Kingdom
+        # 12. Ánh sáng ngày/đêm + quầng đèn lồng ấm kiểu Kingdom
         self._apply_lighting(sc, phase, light, wid, lit_spots, psx)
 
-        # 12. Thời tiết (mưa / giông / sương / đom đóm)
+        # 13. Thời tiết (mưa / giông / sương / đom đóm)
         self._draw_weather(sc, wid, phase)
 
-        # 13. Mặt nước phản chiếu 74px ở đáy màn hình (chữ ký Kingdom Two Crowns!)
+        # 14. Mặt nước phản chiếu 76px sâu trong trẻo (chữ ký Kingdom Two Crowns!)
         self._draw_water_reflection(sc, phase, light)
 
-        # 14. Phóng đại pixel sắc nét toàn màn hình
+        # 15. Phóng đại pixel sắc nét toàn màn hình
         scaled = pg.transform.scale(sc, (rect.w, rect.h))
         cv.surface.blit(scaled, rect.topleft)
 
-        # 15. Lớp HUD tối giản Kingdom Two Crowns
+        # 16. Lớp HUD tối giản Kingdom Two Crowns (túi tiền vàng + bản đồ local rõ nét)
         if show_hud:
             self._draw_kingdom_hud(rect, cv, st, cam)
 
     def _draw_sky_life(self, sc, phase: str, wid: str, cam: float) -> None:
         pg = self.pg
-        # Trăng & sao lúc chạng vạng / đêm
         if phase in ("dusk", "night") and wid in ("nang", "nhieu_may"):
             mx = int((390 - cam * 0.04) % VW)
-            pg.draw.circle(sc, (242, 236, 206), (mx, 30), 9)
-            pg.draw.circle(sc, (56, 70, 102), (mx + 3, 28), 7)  # trăng lưỡi liềm nhẹ
+            pg.draw.circle(sc, (242, 236, 206), (mx, 28), 9)
+            pg.draw.circle(sc, (46, 58, 88), (mx + 3, 26), 7)
             for i in range(22):
                 sx = (i * 53 + 19) % VW
-                sy = 5 + (i * 23) % 56
+                sy = 5 + (i * 23) % 54
                 if (int(self.time * 2 + i) % 3) != 0:
                     sc.set_at((sx, sy), PAL["white"])
-        # Đàn chim nhỏ bay ngang trời ban ngày
         elif phase in ("dawn", "day") and wid in ("nang", "nhieu_may"):
             for i in range(4):
                 bx = int((i * 125 + self.time * (14 + i * 2) - cam * 0.2) % (VW + 40)) - 20
-                by = 22 + (i * 13) % 32 + int(math.sin(self.time * 4 + i) * 2)
+                by = 20 + (i * 13) % 30 + int(math.sin(self.time * 4 + i) * 2)
                 wing = -1 if int(self.time * 6 + i) % 2 == 0 else 1
                 pg.draw.line(sc, (38, 44, 56), (bx - 2, by + wing), (bx, by), 1)
                 pg.draw.line(sc, (38, 44, 56), (bx, by), (bx + 2, by + wing), 1)
@@ -791,7 +1050,7 @@ class PixelWorld:
             for gx, gy in lit_spots:
                 sc.blit(glow_big, (gx - 42, gy - 42), special_flags=pg.BLEND_RGB_ADD)
             glow_p = self.atlas.glow(24, (255, 190, 102), 62 if phase == "night" else 40)
-            sc.blit(glow_p, (psx - 24, GROUND_Y - 38), special_flags=pg.BLEND_RGB_ADD)
+            sc.blit(glow_p, (psx - 24, GROUND_Y - 40), special_flags=pg.BLEND_RGB_ADD)
 
     def _draw_weather(self, sc, wid: str, phase: str) -> None:
         wfx = self.app.settings.weather_fx
@@ -817,7 +1076,7 @@ class PixelWorld:
     def _draw_water_reflection(self, sc, phase: str, light: int) -> None:
         pg = self.pg
         mode = self.app.settings.water_reflection
-        pg.draw.rect(sc, (24, 26, 30), (0, WATER_Y - 2, VW, 3))
+        pg.draw.rect(sc, (18, 22, 26), (0, WATER_Y - 1, VW, 2))
         if mode == "off":
             base = (12, 20, 32) if phase == "night" else (22, 36, 46)
             pg.draw.rect(sc, base, (0, WATER_Y, VW, WATER_H))
@@ -832,23 +1091,23 @@ class PixelWorld:
         if mode == "static":
             sc.blit(flipped, (0, WATER_Y))
         else:
-            band_h = 4
-            t = self.time * 2.4
+            band_h = 3
+            t = self.time * 2.2
             for i in range(0, WATER_H, band_h):
-                wave = int(math.sin(t + i * 0.20) * (1.1 + i * 0.035))
+                wave = int(math.sin(t + i * 0.22) * (1.0 + i * 0.032))
                 sc.blit(flipped, (wave, WATER_Y + i), (0, i, VW, band_h))
-        wcol = (8, 16, 30, 136) if phase == "night" else (16, 32, 44, 112)
+        wcol = (8, 16, 30, 128) if phase == "night" else (16, 32, 44, 98)
         self._water_tint.fill(wcol)
         sc.blit(self._water_tint, (0, WATER_Y))
-        shimmer = (146, 174, 204) if phase != "dusk" else (222, 152, 98)
-        for i in range(12):
-            sx = int((i * 49 + self.time * (9 + i % 3)) % VW)
-            sy = WATER_Y + 6 + (i * 6) % (WATER_H - 10)
-            pg.draw.line(sc, shimmer, (sx, sy), (sx + 9 + (i % 6), sy), 1)
+        shimmer = (158, 186, 212) if phase != "dusk" else (226, 158, 104)
+        for i in range(14):
+            sx = int((i * 43 + self.time * (8 + i % 3)) % VW)
+            sy = WATER_Y + 5 + (i * 5) % (WATER_H - 10)
+            pg.draw.line(sc, shimmer, (sx, sy), (sx + 8 + (i % 7), sy), 1)
 
     # --- HUD tối giản Kingdom Two Crowns phủ trực tiếp lên cảnh toàn màn hình --------------
 
-    def _pill(self, cv, r, bg=(14, 18, 25, 205), border="line", radius=7):
+    def _pill(self, cv, r, bg=(14, 18, 25, 200), border="line", radius=7):
         pg = self.pg
         surf = pg.Surface((r.w, r.h), pg.SRCALPHA)
         pg.draw.rect(surf, bg, (0, 0, r.w, r.h), border_radius=radius)
@@ -863,34 +1122,79 @@ class PixelWorld:
         c = st.player.character
         in_fight = bool(st.world and areas.in_combat(st))
 
-        # --- Góc trên trái: Ngày tháng, Thời tiết, Vùng & dải khu vực ---
+        # --- Góc trên trái: Ngày tháng, Vị trí & Bản đồ con đường Local có màu + chú giải ---
         d_txt = (f"{dates.short(dates.today(st))} · {st.climate.clock} · {st.climate.weather['name']}"
                  if st.climate else f"Lượt {st.turn}")
-        loc_txt = (f"{st.region['name']} ({st.region['province']}) · {areas.current(st).name}"
+        here = areas.current(st) if st.world else None
+        loc_txt = (f"{st.region['name']} ({st.region['province']}) · {here.name}"
                    if st.world else (st.map.name or "Bản đồ"))
-        lw = max(cv.size_of(d_txt, 13, True)[0], cv.size_of(loc_txt, 14, True)[0]) + 28
-        lr = pg.Rect(rect.x + 14, rect.y + 12, max(250, lw), 66 if (st.world and self._area_order) else 48)
-        self._pill(cv, lr, (14, 18, 26, 200), "accent" if in_fight else "line", 8)
-        cv.text(d_txt, lr.x + 12, lr.y + 7, "item", 13, True)
-        cv.text(loc_txt, lr.x + 12, lr.y + 25, "title", 14, True)
-        if st.world and self._area_order:
-            here_idx = areas.current(st).index
+        lw = max(cv.size_of(d_txt, 13, True)[0], cv.size_of(loc_txt, 14, True)[0],
+                 len(self._area_order) * 24 + 24) + 28
+        lr = pg.Rect(rect.x + 14, rect.y + 12, max(265, lw), 70 if (st.world and self._area_order) else 48)
+        self._pill(cv, lr, (14, 18, 26, 198), "bad" if in_fight else "line", 8)
+        cv.text(d_txt, lr.x + 12, lr.y + 6, "item", 13, True)
+        cv.text(loc_txt, lr.x + 12, lr.y + 24, "title", 14, True)
+
+        hovered_area = None
+        if st.world and self._area_order and here is not None:
             px = lr.x + 12
-            py = lr.y + 48
+            py = lr.y + 49
+            # Đường nối giữa các trạm khu vực
+            if len(self._area_order) > 1:
+                total_w = sum((26 if a.index == here.index else 16) + 6 for a in self._area_order) - 6
+                pg.draw.line(cv.surface, (72, 82, 98), (px + 4, py + 5), (px + total_w - 4, py + 5), 2)
             for a in self._area_order:
-                is_here = a.index == here_idx
+                is_here = a.index == here.index
                 has_foe = any(e.active and st.hostile(e) and (e.pos in st.visible or e.last_seen_player)
                               for e in areas.people(st, a))
-                wp = 22 if is_here else 14
-                pr = pg.Rect(px, py, wp, 9)
-                cv.rect(pr, "accent" if is_here else ("bad" if has_foe else "panel3"), 3)
-                if not is_here:
-                    cv.hit(pr, self.app.act(lambda i=a.index: areas.enter(st, i)), a.name)
-                px += wp + 4
+                wp = 26 if is_here else 16
+                pr = pg.Rect(px, py, wp, 11)
+                if is_here:
+                    col = "accent"
+                elif has_foe:
+                    col = "bad"
+                elif a.kind in ("camp", "settlement"):
+                    col = "good"
+                elif a.kind == "base":
+                    col = "quest"
+                else:
+                    col = "panel3"
+                cv.rect(pr, col, 4)
+                if is_here or cv.hover(pr):
+                    cv.rect(pr, "title", 4, 1)
+                if cv.hover(pr):
+                    hovered_area = (a, has_foe, is_here)
+                if not is_here and not in_fight:
+                    cv.hit(pr, lambda i=a.index: self._explicit_enter(st, i), a.name)
+                px += wp + 6
 
-        # --- Góc trên phải: Túi tiền quan, Máu/Resolve, Thời gian & 5 nút menu gọn ---
-        rx = rect.right - 14
-        # Hàng 1: 5 nút Drawer Kingdom gọn (thay thế hoàn toàn 13 menu sidebar cũ!)
+        if hovered_area is not None and here is not None:
+            ha, has_foe, is_here = hovered_area
+            feats = ", ".join(ha.features[:2]) if ha.features else "đường làng"
+            if is_here:
+                tip = f"{ha.name} (đang đứng) · {feats}"
+            else:
+                mins = areas.travel_turns(st, here, ha) * st.data.rules["world"]["minutes_per_turn"]
+                extra = " · CÓ KẺ ĐỊCH!" if has_foe else f" · ~{mins} phút (nhấn để đi)"
+                tip = f"{ha.name} · {feats}{extra}"
+            tw = cv.size_of(tip, 12, True)[0] + 18
+            tr = pg.Rect(lr.x, lr.bottom + 5, tw, 24)
+            self._pill(cv, tr, (14, 18, 26, 225), "bad" if has_foe else "item", 6)
+            cv.text(tip, tr.x + 9, tr.y + 4, "bad" if has_foe else "title", 12, True)
+
+        # --- Góc trên phải: Túi tiền vàng Kingdom Two Crowns! ---
+        pouch_raw = self.atlas.coin_pouch(st.scrap)
+        pouch_big = pg.transform.scale(pouch_raw, (44, 48))
+        pouch_rect = pg.Rect(rect.right - 58, rect.y + 10, 46, 62)
+        cv.surface.blit(pouch_big, (pouch_rect.x + 1, pouch_rect.y))
+        q_txt = f"{st.scrap}"
+        qw = cv.size_of(q_txt, 13, True)[0]
+        cv.text(q_txt, pouch_rect.centerx - qw // 2 + 1, pouch_rect.y + 49, (8, 10, 14), 13, True)
+        cv.text(q_txt, pouch_rect.centerx - qw // 2, pouch_rect.y + 48, "item", 13, True)
+        cv.hit(pouch_rect, lambda: self.app.toggle_drawer("bag"), "pouch:bag")
+
+        # --- Bên trái túi tiền: 5 nút Ngăn kéo đồng bộ + Sinh lực/Vũ khí & Thời gian ---
+        rx = pouch_rect.x - 10
         pts = c.attribute_points + c.skill_points + c.talent_points
         wounds_n = len(st.wounds_treatable())
         bag_badge = f" ({wounds_n}!)" if wounds_n else (f" (+{pts})" if pts else "")
@@ -907,18 +1211,17 @@ class PixelWorld:
         ]
         bx = rx
         for key, label in reversed(nav_btns):
-            bw = cv.size_of(label, 13, True)[0] + 18
+            bw = cv.size_of(label, 13, True)[0] + 16
             bx -= bw
             br = pg.Rect(bx, rect.y + 12, bw, 28)
             hov = cv.hover(br)
             sel = self.app.view == key
-            self._pill(cv, br, (38, 48, 66, 225) if (hov or sel) else (16, 21, 30, 205),
+            self._pill(cv, br, (38, 48, 66, 225) if (hov or sel) else (16, 21, 30, 198),
                        "accent" if sel else "line", 6)
-            cv.text(label, br.x + 9, br.y + 5, "title" if (sel or hov) else "text", 13, True)
-            cv.hit(br, lambda k=key: self.app.go(k), f"nav:{key}")
-            bx -= 6
+            cv.text(label, br.x + 8, br.y + 5, "title" if (sel or hov) else "text", 13, True)
+            cv.hit(br, lambda k=key: self.app.toggle_drawer(k), f"nav:{key}")
+            bx -= 5
 
-        # Hàng 2 góc phải: Tiền quan, Máu, Resolve, Vũ khí + nút đẩy thời gian
         from game.ui.panels import wait_turns
         from game.ui import modals
         time_btns = [
@@ -934,34 +1237,31 @@ class PixelWorld:
             bw = cv.size_of(lbl, 12, True)[0] + 14
             tx -= bw
             tr = pg.Rect(tx, rect.y + 46, bw, 24)
-            self._pill(cv, tr, (36, 46, 62, 210) if (en and cv.hover(tr)) else (16, 20, 28, 195),
+            self._pill(cv, tr, (36, 46, 62, 210) if (en and cv.hover(tr)) else (16, 20, 28, 190),
                        "accent" if lbl == "Qua ngày" and en else "line", 5)
             cv.text(lbl, tr.x + 7, tr.y + 4, "title" if en else "muted", 12, True)
             if en:
                 cv.hit(tr, fn, lbl)
             tx -= 5
 
-        # Thẻ sinh lực + túi tiền quan gọn bên cạnh nút thời gian
+        # Sinh lực + Vũ khí gọn cạnh nút thời gian
         wpn = c.active_weapon()
         ammo = f" ({st.ammo_left(st.player)})" if (c.weapon and c.weapon.ammo and c.weapon.ammo != "self") else ""
-        stat_txt = f"{c.health}/{c.health_max}  ·  {st.scrap} quan  ·  {wpn.name}{ammo}"
-        sw = cv.size_of(stat_txt, 13, True)[0] + 44
+        hp_txt = f"{c.health}/{c.health_max}"
+        wpn_txt = f"{wpn.name}{ammo}"
+        sw = cv.size_of(hp_txt, 13, True)[0] + cv.size_of(wpn_txt, 12)[0] + 44
         sr = pg.Rect(tx - sw - 4, rect.y + 46, sw, 24)
-        self._pill(cv, sr, (14, 18, 26, 205), "line", 6)
+        self._pill(cv, sr, (14, 18, 26, 198), "line", 6)
         cv.surface.blit(self.atlas.icon("heart"), (sr.x + 6, sr.y + 4))
-        cv.text(f"{c.health}/{c.health_max}", sr.x + 24, sr.y + 4, "hp", 13, True)
-        cx_coin = sr.x + 24 + cv.size_of(f"{c.health}/{c.health_max}", 13, True)[0] + 8
-        cv.surface.blit(self.atlas.icon("coin"), (cx_coin, sr.y + 4))
-        cv.text(f"{st.scrap}", cx_coin + 18, sr.y + 4, "item", 13, True)
-        cx_wpn = cx_coin + 18 + cv.size_of(f"{st.scrap}", 13, True)[0] + 10
-        cv.text(f"{wpn.name}{ammo}", cx_wpn, sr.y + 4, "text", 12)
+        cv.text(hp_txt, sr.x + 24, sr.y + 4, "hp", 13, True)
+        cx_wpn = sr.x + 24 + cv.size_of(hp_txt, 13, True)[0] + 10
+        cv.text(wpn_txt, cx_wpn, sr.y + 4, "text", 12)
 
-        # Bộ đếm FPS (nếu bật trong Hệ thống)
         if self.app.settings.show_fps:
             fps_txt = f"{int(round(self.app.fps_now))}/{self.app.settings.fps_limit} FPS · {self.app.frame_ms:.1f}ms"
             fw = cv.size_of(fps_txt, 12)[0] + 14
-            fr = pg.Rect(rx - fw, rect.y + 76, fw, 22)
-            self._pill(cv, fr, (14, 18, 24, 195), "good" if self.app.frame_ms < 12 else "warn", 5)
+            fr = pg.Rect(rect.right - fw - 14, rect.y + 78, fw, 22)
+            self._pill(cv, fr, (14, 18, 24, 190), "good" if self.app.frame_ms < 12 else "warn", 5)
             cv.text(fps_txt, fr.x + 7, fr.y + 3, "good" if self.app.frame_ms < 12 else "warn", 12)
 
         # Số sát thương nổi
@@ -971,18 +1271,18 @@ class PixelWorld:
             if rect.x <= fx <= rect.right - 20:
                 cv.text(f.text, fx - 12, fy, f.color, 16, True)
 
-        # Gợi ý tương tác nổi ngay trên đầu đối tượng (giống biểu tượng đồng xu Kingdom!)
+        # Gợi ý tương tác nổi ngay trên đầu đối tượng gần nhất
         if self.nearest is not None and not self.app.modals and not in_fight:
             it = self.nearest
             ix = rect.x + int((it.wx - cam) * sx_scale)
-            iy = rect.y + int((it.wy - 48) * sy_scale)
+            iy = rect.y + int((it.wy - 66) * sy_scale)
             tag = f"[E] {it.label} — {it.name}"
             extra_w = 22 if it.cost > 0 else 0
             bw = cv.size_of(tag, 14, True)[0] + 20 + extra_w
             bx = max(rect.x + 12, min(rect.right - bw - 12, ix - bw // 2))
-            by = max(rect.y + 84, min(rect.bottom - 120, iy))
+            by = max(rect.y + 88, min(rect.bottom - 140, iy))
             br = pg.Rect(bx, by, bw, 28)
-            self._pill(cv, br, (14, 18, 26, 225), it.accent, 7)
+            self._pill(cv, br, (14, 18, 26, 224), it.accent, 7)
             tx_off = br.x + 10
             if it.cost > 0:
                 cv.surface.blit(self.atlas.icon("coin"), (br.x + 8, br.y + 6))
@@ -990,11 +1290,11 @@ class PixelWorld:
             cv.text(tag, tx_off, br.y + 5, "title", 14, True)
             cv.hit(br, it.act, it.label)
 
-        # Banner tên khu vực trang trọng kiểu Kingdom Two Crowns
+        # Banner tên vùng / khu vực trang trọng kiểu Kingdom Two Crowns
         if self.banner_t > 0 and self.banner_text:
             bw = max(cv.size_of(self.banner_text, 22, True)[0], cv.size_of(self.banner_sub, 14)[0]) + 48
             bh = 56 if self.banner_sub else 38
-            br = pg.Rect(rect.centerx - bw // 2, rect.y + 86, bw, bh)
+            br = pg.Rect(rect.centerx - bw // 2, rect.y + 88, bw, bh)
             self._pill(cv, br, (12, 16, 24, 210), "item", 9)
             tw1 = cv.size_of(self.banner_text, 22, True)[0]
             cv.text(self.banner_text, br.centerx - tw1 // 2, br.y + 6, "title", 22, True)
@@ -1002,26 +1302,25 @@ class PixelWorld:
                 tw2 = cv.size_of(self.banner_sub, 14)[0]
                 cv.text(self.banner_sub, br.centerx - tw2 // 2, br.y + 33, "item", 14)
 
-        # --- Đáy màn hình: Thanh giao tranh nổi (khi có địch) HOẶC dòng tin mờ kiểu Kingdom ---
+        # Đáy màn hình: Thanh giao tranh khi gặp địch HOẶC 1 dòng tin tự mờ giữ sạch mặt nước phản chiếu!
         if in_fight:
             self._draw_combat_bar(rect, cv, st)
         else:
-            self._draw_ticker(rect, cv, st)
+            self._draw_clean_footer(rect, cv)
 
-    def _draw_ticker(self, rect, cv, st) -> None:
-        """3 dòng nhật ký gần nhất nổi mờ tinh tế ở góc dưới trái (không chiếm màn hình)."""
-        from game.ui.panels import log_color
-        msgs = st.messages[-3:]
-        y = rect.bottom - 26 - len(msgs) * 19
-        for i, m in enumerate(msgs):
-            text = m if len(m) <= 95 else m[:94] + "…"
-            col = log_color(m) if i == len(msgs) - 1 else "muted"
-            cv.text(text, rect.x + 17, y + 1, (8, 10, 14), 13)
-            cv.text(text, rect.x + 16, y, col, 13)
-            y += 19
-        hint = "A/D đi ngang · Shift phi nhanh · E / S tương tác · Chuột phải xem NPC · I Hành trang · T Trại · N Thế sự · M Bản đồ"
-        cv.text(hint, rect.x + 17, rect.bottom - 21, (8, 10, 14), 12)
-        cv.text(hint, rect.x + 16, rect.bottom - 22, (196, 208, 222), 12)
+    def _draw_clean_footer(self, rect, cv) -> None:
+        """Giữ mặt nước phản chiếu hoàn toàn trong trẻo kiểu Kingdom Two Crowns:
+        chỉ hiện 1 dòng tin mới nhất tự ẩn sau 4.5 giây + gợi ý phím mảnh sát mép đáy."""
+        if self._toast_t > 0 and self._toast_text:
+            from game.ui.panels import log_color
+            msg = self._toast_text if len(self._toast_text) <= 92 else self._toast_text[:91] + "…"
+            tw = cv.size_of(msg, 13, True)[0] + 24
+            tr = self.pg.Rect(rect.centerx - tw // 2, rect.bottom - 52, tw, 26)
+            self._pill(cv, tr, (12, 16, 24, 185), "line", 6)
+            cv.text(msg, tr.x + 12, tr.y + 4, log_color(msg), 13, True)
+        hint = "A/D đi ngang · Shift chạy · E/S tương tác · Chuột phải xem NPC · I Hành trang · T Trại · N Thế sự · M Bản đồ"
+        cv.text(hint, rect.x + 15, rect.bottom - 18, (8, 10, 14), 11)
+        cv.text(hint, rect.x + 14, rect.bottom - 19, (180, 194, 210), 11)
 
     def _draw_combat_bar(self, rect, cv, st) -> None:
         """Thanh giao tranh gọn nổi đáy màn hình khi đối mặt kẻ địch."""
@@ -1049,11 +1348,11 @@ class PixelWorld:
         if held is not None and held.id != "fists":
             btns.append(Btn("Ném", self.app.act(lambda e=e0: areas.strike(st, e, throw=True))))
         if hub.can_talk(st, e0):
-            btns.append(Btn("Thuyết phục", self.app.act(lambda e=e0: hub.do_talk(self.app, e))))
+            btns.append(Btn("Thuyết phục", lambda e=e0: self._run_interaction(self.app.act(lambda: hub.do_talk(self.app, e)))))
         btns += [
             Btn("Thủ thế, chờ một lượt", self.app.act(lambda: st.command("wait"))),
             Btn("Hành trang", lambda: self.app.go("bag")),
-            Btn("Bỏ chạy sang khu khác", self.app.act(lambda: hub._flee(st))),
+            Btn("Bỏ chạy sang khu khác", lambda: self._flee_clean(st)),
         ]
         bx = r.x + 16
         by = r.y + 42
@@ -1063,3 +1362,8 @@ class PixelWorld:
                 break
             b.draw(cv, bx, by, bw, 32)
             bx += bw + 8
+
+    def _flee_clean(self, st) -> None:
+        from game.ui import hub
+        self._explicit_area_change = True
+        self.app.act(lambda: hub._flee(st))()

@@ -1,11 +1,9 @@
 """Cửa sổ game toàn màn hình phong cách Kingdom Two Crowns (pygame-ce, khóa 30/60 FPS).
 
-Kiến trúc gọn gàng:
-- Khi đang chơi: toàn bộ cửa sổ là cảnh pixel đi ngang (`pixel_world.py`) kèm HUD tối giản ở góc.
-- 5 ngăn kéo quản lý (`bag`, `camp`, `world`, `map`, `system`) mở phủ gọn giữa màn hình trên nền mờ;
-  bấm `✕`, bấm ra ngoài hoặc nhấn `Esc` là quay ngay về con đường.
-- Phím tắt: `A`/`D` (`←`/`→`, `Shift`) đi ngang · `E`/`S`/`↓`/`Space` tương tác ·
-  `I` Hành trang · `T` Đoàn & Trại · `N` Thế sự · `M` Bản đồ · `Esc` Đóng / Hệ thống.
+- Xử lý phím di chuyển `A`/`D`/`←`/`→`/`Shift` trực tiếp qua KEYDOWN/KEYUP + scancode (hoạt động
+  ổn định ngay cả khi bật bộ gõ tiếng Việt Unikey/EVKey; tự tắt SDL text input ngoài ô nhập tên).
+- Toàn màn hình là thế giới pixel đi ngang (`pixel_world.py`); 5 ngăn kéo gọn (`bag`, `camp`,
+  `world`, `map`, `system`) phủ giữa màn hình và tự đóng bằng `Esc` / `×` / bấm ra ngoài.
 """
 
 from __future__ import annotations
@@ -47,6 +45,7 @@ class App:
         self._drawer_rect = None
         self._focused = True
         self._last_input = time.monotonic()
+        self._held_keys: set[str] = set()
         self.fps_now = float(self.settings.fps_limit)
         self.frame_ms = 0.0
         from game import save as saves
@@ -66,13 +65,14 @@ class App:
         self.start = None
         self.toast = ""
         self.toast_until = 0.0
+        self._sync_text_input()
         if state is None:
             from game.ui import start
             self.start = start.Flow(self, new=new)
         else:
             self.begin(state)
 
-    # --- hiển thị & khóa FPS ----------------------------------------------------------------
+    # --- hiển thị, bàn phím & khóa FPS ------------------------------------------------------
 
     def _open_display(self, size: tuple[int, int] | None = None):
         pg = self.pg
@@ -86,6 +86,25 @@ class App:
             return pg.display.set_mode(size, flags, vsync=vsync)
         except (pg.error, TypeError):
             return pg.display.set_mode(size, flags)
+
+    def _sync_text_input(self) -> None:
+        """Chỉ bật SDL text input khi đang gõ tên để Unikey/IME không nuốt phím A/D khi chơi."""
+        pg = self.pg
+        if self.headless:
+            return
+        try:
+            if self.focus:
+                pg.key.start_text_input()
+            else:
+                pg.key.stop_text_input()
+        except Exception:
+            pass
+
+    def set_focus(self, key: str) -> None:
+        self.focus = key
+        if key:
+            self._held_keys.clear()
+        self._sync_text_input()
 
     def apply_display(self, save: bool = True, resize: bool = False) -> None:
         self.settings.sanitize()
@@ -106,6 +125,19 @@ class App:
                 return min(30, cap)
         return cap
 
+    def _move_tag(self, ev) -> str:
+        """Nhận diện phím đi trái/phải/chạy bằng cả key lẫn scancode (chống lỗi Unikey/layout)."""
+        pg = self.pg
+        k = getattr(ev, "key", 0)
+        sc = getattr(ev, "scancode", 0)
+        if k in (pg.K_a, pg.K_LEFT) or sc in (getattr(pg, "KSCAN_A", -1), getattr(pg, "KSCAN_LEFT", -1)):
+            return "left"
+        if k in (pg.K_d, pg.K_RIGHT) or sc in (getattr(pg, "KSCAN_D", -1), getattr(pg, "KSCAN_RIGHT", -1)):
+            return "right"
+        if k in (pg.K_LSHIFT, pg.K_RSHIFT):
+            return "shift"
+        return ""
+
     # --- trạng thái ------------------------------------------------------------------------
 
     def begin(self, state) -> None:
@@ -113,6 +145,8 @@ class App:
         self.state = state
         self.data = state.data
         self.start = None
+        self.set_focus("")                # Xóa focus ô nhập tên ngay khi vào game để A/D hoạt động liền!
+        self._held_keys.clear()
         crashlog.CURRENT_STATE = state
         if self.dev:
             state.set_dev_mode(True)
@@ -127,12 +161,15 @@ class App:
         v, p = screens.resolve(view, params)
         self.view = v
         self.params = p
-        self.focus = ""
+        self.set_focus("")
+        if v != "hub":
+            self._held_keys.clear()
 
     def toggle_drawer(self, view: str) -> None:
         self.go("hub" if self.view == view else view)
 
     def modal(self, builder: Callable) -> None:
+        self._held_keys.clear()
         self.modals.append(builder)
 
     def close_modal(self) -> None:
@@ -192,9 +229,11 @@ class App:
             self.quit_window()
         elif ev.type in (getattr(pg, "WINDOWFOCUSLOST", -1), getattr(pg, "WINDOWMINIMIZED", -1)):
             self._focused = False
+            self._held_keys.clear()
         elif ev.type in (getattr(pg, "WINDOWFOCUSGAINED", -1), getattr(pg, "WINDOWRESTORED", -1)):
             self._focused = True
             self._last_input = time.monotonic()
+            self._sync_text_input()
         elif ev.type == pg.VIDEORESIZE and not self.headless:
             w, h = max(MIN_W, ev.w), max(MIN_H, ev.h)
             vsync = 1 if self.settings.vsync else 0
@@ -224,7 +263,14 @@ class App:
                 self.values[self.focus] = v + ev.text
         elif ev.type == pg.KEYDOWN:
             self._last_input = time.monotonic()
+            tag = self._move_tag(ev)
+            if tag and not self.focus:
+                self._held_keys.add(tag)
             self.key(ev)
+        elif ev.type == pg.KEYUP:
+            tag = self._move_tag(ev)
+            if tag:
+                self._held_keys.discard(tag)
 
     def key(self, ev) -> None:
         pg = self.pg
@@ -243,7 +289,7 @@ class App:
             return
         if ev.key == pg.K_ESCAPE:
             if self.focus:
-                self.focus = ""
+                self.set_focus("")
             elif self.modals:
                 page = self._modal_page()
                 if page is None or page.closable:
@@ -259,15 +305,19 @@ class App:
             self.wheel(5 if ev.key == pg.K_PAGEUP else -5)
             return
         if self.state is not None and not self.modals and not self.focus:
-            if ev.key == pg.K_i:
+            sc = getattr(ev, "scancode", 0)
+            if ev.key == pg.K_i or sc == getattr(pg, "KSCAN_I", -1):
                 self.toggle_drawer("bag")
-            elif ev.key == pg.K_t:
+            elif ev.key == pg.K_t or sc == getattr(pg, "KSCAN_T", -1):
                 self.toggle_drawer("camp")
-            elif ev.key == pg.K_n:
+            elif ev.key == pg.K_n or sc == getattr(pg, "KSCAN_N", -1):
                 self.toggle_drawer("world")
-            elif ev.key == pg.K_m:
+            elif ev.key == pg.K_m or sc == getattr(pg, "KSCAN_M", -1):
                 self.toggle_drawer("map")
-            elif self.view == "hub" and ev.key in (pg.K_e, pg.K_s, pg.K_DOWN, pg.K_SPACE):
+            elif self.view == "hub" and (
+                ev.key in (pg.K_e, pg.K_s, pg.K_DOWN, pg.K_SPACE)
+                or sc in (getattr(pg, "KSCAN_E", -1), getattr(pg, "KSCAN_S", -1), getattr(pg, "KSCAN_DOWN", -1))
+            ):
                 self.pixel.interact_nearest()
 
     def wheel(self, dy: int) -> None:
@@ -287,7 +337,6 @@ class App:
                 if r.collidepoint(pos):
                     act()
                     return
-            # Bấm ra ngoài ngăn kéo đang mở -> đóng ngăn kéo về thế giới pixel
             if self.state is not None and self.view != "hub" and not self.modals:
                 if self._drawer_rect is not None and not self._drawer_rect.collidepoint(pos):
                     self.go("hub")
@@ -296,7 +345,7 @@ class App:
             if self.pixel.click_viewport(pos, button=button):
                 return
         if self.focus:
-            self.focus = ""
+            self.set_focus("")
 
     def click_label(self, label: str, nth: int = 0) -> bool:
         found = [act for r, act, text in self._labels if text == label]
@@ -363,7 +412,6 @@ class App:
         self._collect_labels()
 
     def _draw_start(self, W: int, H: int) -> None:
-        """Màn mở đầu: nền banner Kingdom Two Crowns toàn màn hình mờ nhẹ phía sau khung chọn."""
         pg, cv = self.pg, self.cv
         banner = self.pixel.atlas.banner()
         if banner is not None:
@@ -380,7 +428,7 @@ class App:
         self._draw_page(page, r)
 
     def _draw_drawer(self, W: int, H: int) -> None:
-        """Ngăn kéo Kingdom phủ gọn giữa màn hình trên thế giới pixel (Esc / ✕ để đóng)."""
+        """Ngăn kéo Kingdom phủ gọn giữa màn hình kèm thanh chuyển nhanh 5 ngăn ở đầu."""
         from game.ui import screens
         pg, cv = self.pg, self.cv
         self.screen.blit(self._get_veil(W, H), (0, 0))
@@ -392,10 +440,17 @@ class App:
         cv.rect(r.inflate(2, 2), "accent", 10)
         cv.rect(r, "panel", 10)
         page = screens.build(self, self.view)
-        # Thanh tiêu đề ngăn kéo + nút ✕
         cv.rect(pg.Rect(r.x, r.y, r.w, 50), "top2", 10)
         cv.rect(pg.Rect(r.x, r.y + 40, r.w, 10), "top2")
         cv.text(page.title, r.x + 22, r.y + 12, "title", 20, True)
+        # Chuyển thẳng giữa 5 ngăn kéo ngay trên thanh tiêu đề để mọi nút đồng bộ hoàn toàn
+        quick = (("bag", "Hành trang"), ("camp", "Trại"), ("world", "Thế sự"), ("map", "Bản đồ"), ("system", "Hệ thống"))
+        qx = r.right - 54
+        for key, lbl in reversed(quick):
+            bw = cv.size_of(lbl, 12, True)[0] + 14
+            qx -= bw
+            Btn(lbl, (lambda k=key: self.go(k)), selected=self.view == key, kind="ghost").draw(cv, qx, r.y + 11, bw, 28)
+            qx -= 6
         Btn("×", lambda: self.go("hub"), kind="ghost").draw(cv, r.right - 44, r.y + 10, 32, 30)
         body = pg.Rect(r.x + 20, r.y + 58, r.w - 40, r.h - 70)
         self._draw_body(page, body)

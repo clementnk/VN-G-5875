@@ -173,7 +173,9 @@ def can_hire(st, e) -> bool:
 
 def do_talk(app, e) -> None:
     st = app.state
-    if areas.approach(st, e.pos, 1) and e.active:
+    if not e.active:
+        return
+    if areas.approach_actor(st, e, 1) and e.active:
         st.command("talk", e.pos)
 
 

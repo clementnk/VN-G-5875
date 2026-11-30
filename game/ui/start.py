@@ -43,7 +43,7 @@ class Flow:
 
     def go(self, step: str) -> None:
         self.step = step
-        self.app.focus = "name" if step == "name" else ""
+        self.app.set_focus("name" if step == "name" else "")
 
     BACK = {"world": "continue", "hardcore": "world", "age": "hardcore", "sex": "age", "background": "sex",
             "occupation": "background", "origin": "background", "name": "background"}
@@ -274,7 +274,7 @@ class Flow:
     def _name(self) -> Page:
         default = (self.background or {}).get("person", "Bạn")
         pg = Page("Tên bạn là gì?", subtitle=f"Để trống thì dùng tên {default}.")
-        pg.add(Input("name", self.app.values, default, lambda: setattr(self.app, "focus", "name"),
+        pg.add(Input("name", self.app.values, default, lambda: self.app.set_focus("name"),
                      self.app.focus == "name"))
         pg.add(Buttons([Btn("Bắt đầu", self.finish, kind="primary"), Btn("← Quay lại", self.back)]))
         return pg
