@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "max_active",
+    "offers",
+    "search_radius",
+    "templates"
+  ],
+  "properties": {
+    "max_active": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "offers": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "search_radius": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "weight",
+          "title",
+          "text",
+          "xp",
+          "scrap"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "fetch",
+              "kill",
+              "defend",
+              "escort",
+              "investigate"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "objects": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "places": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "people": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "count": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "turns": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "radius": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "xp": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "scrap": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

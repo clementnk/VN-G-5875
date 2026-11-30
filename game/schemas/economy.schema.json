@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["population_by_danger", "consumption", "faction_upkeep", "ruins", "facilities", "squads", "business"],
+  "properties": {
+    "population_by_danger": {"type": "array", "minItems": 6, "items": {"type": "integer", "minimum": 0}},
+    "consumption": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+    "faction_upkeep": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+    "facilities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "biomes", "count", "workers", "build"],
+        "properties": {
+          "outputs": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+          "inputs": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+          "recipes": {"type": "array", "items": {"type": "object", "required": ["inputs", "outputs"]}},
+          "workshop": {"enum": ["ammo", "tools"]},
+          "salvage": {"type": "integer", "minimum": 1},
+          "era": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "[năm đầu, năm cuối] (eras.py); không ghi = cả 1858–1975"}
+        }
+      }
+    },
+    "business": {"type": "object", "required": ["kinds", "tiers"]}
+  }
+}

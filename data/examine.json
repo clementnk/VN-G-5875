@@ -1,0 +1,47 @@
+{
+  "attribute": "wits",
+  "thresholds": {"mid": 2, "high": 4},
+  "unknown_name": "Một thứ gì đó",
+  "level_names": {"low": "đoán mò", "mid": "nhận ra", "high": "hiểu rõ"},
+  "low": {
+    "melee": ["Một khúc gì đó cầm vừa tay. Đập vào đầu ai chắc đau.", "Cứng, nặng, có cạnh. Chắc dùng để đánh nhau."],
+    "ballistic": ["Cái ống sắt có cò bóp. Chắc là súng? Mình không dám chĩa vào mặt mình.", "Thứ này kêu \"tách\" khi bóp. Có khi nó phun ra lửa."],
+    "explosive": ["Cái bầu sành bịt giẻ, hôi mùi dầu lửa. Đừng để gần lửa thì hơn.", "Vật tròn nặng, có cái chốt. Rút chốt ra thì... không biết nữa."],
+    "body": ["Mảnh gì đó mặc được lên người. Chắc ấm hơn cởi trần.", "Áo? Giáp? Nó dày, mặc vào chắc đỡ được vài cú."],
+    "shield": ["Tấm gì đó phẳng phẳng, có quai. Che mặt được.", "Cầm cái này đưa ra trước, chắc người ta đánh trúng nó chứ không trúng mình."],
+    "medicine": ["Gói gì đó có mùi thuốc. Chắc uống vào khỏe ra, hoặc chết.", "Có hình chữ thập. Mấy người mặc áo trắng hay dùng cái này."],
+    "radmed": ["Gói thuốc đắng nghét, nghe nói trị sốt rét rừng. Chắc là thuốc trị... gió?", "Thuốc gì đó, giấy gói ghi chữ Nho. Nếm thử mới biết."],
+    "chem": ["Gói gì đó gói lá chuối, mùi hăng hắc. Nhìn là thấy không lành.", "Viên gì đó đen đen, quánh lại. Người ta hay giấu nó trong túi áo."],
+    "collectible": ["Cuốn sách cũ, chữ Nho chữ Nôm lẫn lộn. Mình không đọc được nhiều chữ lắm.", "Giấy đóng thành tập, có hình vẽ. Lót chỗ ngủ cũng được."],
+    "material": ["Mớ đồ vụn vặt. Chắc ghép với thứ khác được.", "Thứ này lẻ loi thì vô dụng, nhưng ai đó khéo tay chắc làm ra được gì."],
+    "prewar": ["Đồ cổ của người xưa. Mình không hiểu nó dùng làm gì.", "Một món đồ cũ quý giá với ai đó. Ai lại giữ thứ vô dụng thế này?"],
+    "ritual": ["Một món đồ cúng bái gì đó. Cầm vào thấy gai gai người.", "Đồ của mấy bà đồng. Mình không tin mấy thứ này... chắc vậy."],
+    "quest": ["Thứ này có vẻ quan trọng với ai đó. Cứ giữ lại đã."],
+    "ammo": ["Mấy viên gì đó bằng kim loại, nặng tay. Chắc là nhét vào cái gì đó để bắn.", "Trông như đạn. Mà đạn của súng nào thì chịu."],
+    "tool": ["Một món đồ nghề. Chắc dùng để tháo, cạy hay vặn thứ gì đó.", "Dụng cụ của thợ. Có nó thì tháo đồ dễ hơn."]
+  },
+  "mid_known": "Mình nhận ra thứ này: {name}.",
+  "high_known": "Mình biết rõ thứ này: {name}.",
+  "condition": {
+    "broken": ["Hỏng rồi, phải sửa mới dùng được.", "Hỏng hẳn. Phải sửa (độ bền {rating}/{max})."],
+    "worn": ["Có vẻ đã mòn, nhưng vẫn dùng được.", "Đã mòn: độ bền {rating}/{max}. Sửa lại sẽ tốt hơn."],
+    "good": ["Trông còn tốt.", "Còn nguyên: độ bền {rating}/{max}."]
+  },
+  "addiction": {
+    "mid": "Nghe nói dùng thứ này nhiều sẽ nghiện.",
+    "high": "Loại này gây nghiện, khoảng {chance}% mỗi lần dùng. Lâu không dùng sẽ lên cơn cai."
+  },
+  "material": {
+    "mid": "Dùng để chế tạo. Sờ vào thấy nó {traits}.",
+    "high": "Nguyên liệu chế tạo, tính chất: {traits}."
+  },
+  "special": {
+    "armor_piercing": "xuyên giáp",
+    "blast": "nổ lan",
+    "burn": "gây cháy",
+    "full_auto": "bắn liên thanh",
+    "silent": "không tiếng động",
+    "spread": "đạn chùm",
+    "stun": "làm choáng"
+  }
+}

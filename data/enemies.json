@@ -1,0 +1,183 @@
+[
+  {
+    "id": "glow_rat", "glyph": "r", "name": "Chuột cống", "color": "toxic", "speed": 120, "threat": 1, "tags": ["critter", "irradiated"],
+    "attributes": {"strength": 1, "agility": 3, "wits": 1, "empathy": 0},
+    "skills": {"fight": 1, "sneak": 2},
+    "weapon": "fangs", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "feral_hound", "glyph": "c", "name": "Chó dại", "color": "rust", "speed": 150, "threat": 2, "tags": ["critter"],
+    "attributes": {"strength": 2, "agility": 3, "wits": 2, "empathy": 0},
+    "skills": {"fight": 2, "move": 2, "scout": 1},
+    "weapon": "claws", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "scavver", "glyph": "s", "name": "Giặc cỏ", "color": "ochre", "speed": 100, "threat": 2, "tags": ["human"],
+    "attributes": {"strength": 2, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 1, "fight": 1, "sneak": 1},
+    "weapon": "sung_kip", "armor": "ao_vai", "shield": null, "loot_table": "human_common"
+  },
+  {
+    "id": "bandit_chief", "glyph": "b", "name": "Đầu đảng giặc cỏ", "color": "blood", "speed": 100, "threat": 4, "tags": ["human", "leader"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 2},
+    "skills": {"shoot": 2, "fight": 2, "lead": 1},
+    "weapon": "sung_minie", "armor": "ao_da_trau", "loot_table": "cache_rare"
+  },
+  {
+    "id": "scrap_drone", "glyph": "d", "sex": "male", "name": "Lính thủy quân Pháp", "era": [1858, 1885], "color": "teal", "speed": 100, "threat": 3, "tags": ["human"],
+    "attributes": {"strength": 1, "agility": 4, "wits": 2, "empathy": 0},
+    "skills": {"shoot": 2, "scout": 2},
+    "weapon": "sung_minie", "armor": "ao_vai", "loot_table": "human_common"
+  },
+  {
+    "id": "hulk_brute", "glyph": "h", "name": "Hảo hán giang hồ", "color": "violet", "speed": 90, "threat": 5, "tags": ["human"],
+    "attributes": {"strength": 5, "agility": 2, "wits": 1, "empathy": 1},
+    "skills": {"fight": 3, "endure": 2},
+    "weapon": "bua_ta", "armor": "giap_tran", "shield": "khien_da", "loot_table": "cache_rare"
+  },
+  {
+    "id": "quai_xe", "glyph": "q", "name": "Du côn", "color": "ember", "speed": 110, "threat": 2, "tags": ["human"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 1, "empathy": 1},
+    "skills": {"fight": 2, "move": 1},
+    "weapon": "gay_tre", "armor": "ao_da_trau", "loot_table": "human_common"
+  },
+  {
+    "id": "nguoi_hoa_dai", "glyph": "z", "name": "Kẻ loạn trí", "color": "toxic", "speed": 90, "threat": 2, "tags": ["human", "irradiated", "feral"],
+    "attributes": {"strength": 3, "agility": 2, "wits": 1, "empathy": 0},
+    "skills": {"fight": 2, "endure": 2},
+    "weapon": "dao_gam", "armor": "ao_vai", "loot_table": "critter_drop"
+  },
+  {
+    "id": "doi_quy", "glyph": "v", "name": "Dơi quạ", "color": "violet", "speed": 150, "threat": 1, "tags": ["critter", "night"],
+    "attributes": {"strength": 1, "agility": 4, "wits": 1, "empathy": 0},
+    "skills": {"fight": 1, "move": 2},
+    "weapon": "fangs", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "ca_sau", "glyph": "a", "name": "Cá sấu", "color": "olive", "speed": 90, "threat": 4, "tags": ["critter"],
+    "attributes": {"strength": 5, "agility": 2, "wits": 1, "empathy": 0},
+    "skills": {"fight": 3, "endure": 2, "sneak": 2},
+    "weapon": "jaws", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "lu_khach", "glyph": "p", "name": "Lữ khách", "color": "bone", "speed": 100, "threat": 1, "tags": ["human"], "attitude": "neutral",
+    "attributes": {"strength": 2, "agility": 2, "wits": 2, "empathy": 3},
+    "skills": {"fight": 1, "survival": 2},
+    "weapon": "dao_gam", "armor": "ao_vai", "shield": null, "loot_table": "human_common"
+  },
+  {
+    "id": "thuong_lai", "glyph": "t", "name": "Lái buôn", "color": "inv_gold", "speed": 90, "threat": 2, "tags": ["human"], "attitude": "neutral",
+    "attributes": {"strength": 2, "agility": 2, "wits": 3, "empathy": 3},
+    "skills": {"shoot": 1, "persuade": 2},
+    "weapon": "sung_kip", "armor": "ao_da_trau", "shield": null, "loot_table": "cache_city"
+  },
+  {
+    "id": "tho_san", "glyph": "w", "name": "Thợ săn", "color": "olive", "speed": 110, "threat": 2, "tags": ["human"], "attitude": "neutral",
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 2, "survival": 2, "sneak": 1},
+    "weapon": "sung_hoa_mai", "armor": "ao_da_trau", "shield": null, "loot_table": "human_common"
+  },
+  {
+    "id": "nguoi_buon", "glyph": "m", "name": "Người buôn", "color": "inv_gold", "speed": 90, "threat": 1, "tags": ["human", "camp"], "attitude": "neutral",
+    "attributes": {"strength": 2, "agility": 2, "wits": 3, "empathy": 4},
+    "skills": {"persuade": 3, "scout": 1},
+    "weapon": "dao_gam", "armor": "ao_vai", "shield": null, "loot_table": "cache_city"
+  },
+  {
+    "id": "dan_cu", "glyph": "n", "name": "Người dân", "color": "inv_tan", "speed": 100, "threat": 1, "tags": ["human", "camp"], "attitude": "neutral",
+    "attributes": {"strength": 2, "agility": 3, "wits": 2, "empathy": 2},
+    "skills": {"survival": 1, "fight": 1, "move": 1},
+    "weapon": "gay_tre", "armor": "ao_vai", "shield": null, "loot_table": "human_common"
+  },
+  {
+    "id": "linh_an_ninh", "glyph": "g", "sex": "male", "name": "Lính lệ", "era_names": [[1858, "Lính lệ"], [1885, "Tuần đinh"], [1945, "Tự vệ"], [1955, "Dân vệ"]], "color": "sky", "speed": 100, "threat": 3, "tags": ["human", "camp", "guard"], "attitude": "neutral",
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 2},
+    "skills": {"shoot": 2, "fight": 2, "scout": 1},
+    "weapon": "giao", "armor": "ao_da_trau", "shield": "khien_may", "loot_table": "human_common"
+  },
+  {
+    "id": "ho_rung", "glyph": "h", "name": "Hổ", "color": "ochre", "speed": 130, "threat": 5, "tags": ["critter"],
+    "attributes": {"strength": 5, "agility": 4, "wits": 2, "empathy": 0},
+    "skills": {"fight": 3, "sneak": 3, "move": 2},
+    "weapon": "tiger_claws", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "ran_ho_mang", "glyph": "s", "name": "Rắn hổ mang", "color": "olive_dark", "speed": 110, "threat": 2, "tags": ["critter"],
+    "attributes": {"strength": 1, "agility": 4, "wits": 1, "empathy": 0},
+    "skills": {"fight": 2, "sneak": 3},
+    "weapon": "venom", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "gau_ngua", "glyph": "u", "name": "Gấu ngựa", "color": "rust_dark", "speed": 100, "threat": 4, "tags": ["critter"],
+    "attributes": {"strength": 5, "agility": 2, "wits": 1, "empathy": 0},
+    "skills": {"fight": 3, "endure": 2},
+    "weapon": "claws", "armor": null, "loot_table": "critter_drop"
+  },
+  {
+    "id": "tho_phi", "glyph": "p", "name": "Thổ phỉ", "color": "rust", "speed": 110, "threat": 3, "tags": ["human"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 2, "fight": 2, "survival": 2},
+    "weapon": "sung_hoa_mai", "armor": "ao_da_trau", "loot_table": "human_common"
+  },
+  {
+    "id": "cuop_bien", "glyph": "c", "sex": "male", "name": "Cướp biển Tàu Ô", "era": [1858, 1890], "color": "crimson", "speed": 100, "threat": 3, "tags": ["human"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"fight": 2, "shoot": 1, "move": 2},
+    "weapon": "ma_tau", "armor": "ao_vai", "loot_table": "cache_rare"
+  },
+  {
+    "id": "linh_tay", "glyph": "d", "sex": "male", "name": "Lính Tây thuộc địa", "era": [1886, 1945], "color": "sky", "speed": 100, "threat": 3, "tags": ["human", "soldier"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 3, "fight": 1, "endure": 1},
+    "weapon": "sung_lebel", "armor": "ao_linh_kaki", "loot_table": "human_common"
+  },
+  {
+    "id": "linh_khoxanh", "glyph": "k", "sex": "male", "name": "Lính khố xanh", "era": [1886, 1945], "color": "teal", "speed": 100, "threat": 3, "tags": ["human", "soldier"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 2, "fight": 2, "scout": 1},
+    "weapon": "sung_gras", "armor": "ao_linh_kaki", "loot_table": "human_common"
+  },
+  {
+    "id": "mat_tham", "glyph": "m", "sex": "male", "name": "Mật thám", "era": [1900, 1945], "color": "ash", "speed": 100, "threat": 2, "tags": ["human"],
+    "attributes": {"strength": 2, "agility": 3, "wits": 3, "empathy": 2},
+    "skills": {"shoot": 2, "scout": 3, "sneak": 2, "persuade": 1},
+    "weapon": "sung_luc_1892", "armor": "ao_vai", "loot_table": "cache_city"
+  },
+  {
+    "id": "linh_nhat", "glyph": "j", "sex": "male", "name": "Lính Nhật", "era": [1940, 1945], "color": "olive", "speed": 100, "threat": 4, "tags": ["human", "soldier"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 0},
+    "skills": {"shoot": 3, "fight": 2, "endure": 2},
+    "weapon": "sung_arisaka", "armor": "ao_linh_kaki", "loot_table": "human_common"
+  },
+  {
+    "id": "linh_le_duong", "glyph": "l", "sex": "male", "name": "Lính Lê dương", "era": [1946, 1954], "color": "concrete", "speed": 100, "threat": 4, "tags": ["human", "soldier"],
+    "attributes": {"strength": 4, "agility": 3, "wits": 2, "empathy": 0},
+    "skills": {"shoot": 3, "fight": 2, "endure": 2},
+    "weapon": "sung_mas36", "armor": "mu_sat_giap", "loot_table": "cache_rare"
+  },
+  {
+    "id": "binh_xuyen", "glyph": "x", "sex": "male", "name": "Lính Bình Xuyên", "era": [1945, 1955], "color": "violet", "speed": 100, "threat": 3, "tags": ["human"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 2, "fight": 2, "move": 1},
+    "weapon": "tieu_lien_sten", "armor": "ao_vai", "loot_table": "cache_city"
+  },
+  {
+    "id": "ke_dao_ngu", "glyph": "e", "sex": "male", "name": "Kẻ đào ngũ", "era": [1946, 1975], "color": "dust", "speed": 100, "threat": 2, "tags": ["human"],
+    "attributes": {"strength": 3, "agility": 3, "wits": 2, "empathy": 1},
+    "skills": {"shoot": 2, "sneak": 2, "survival": 1},
+    "weapon": "sung_mas36", "armor": "ao_linh_kaki", "loot_table": "human_common"
+  },
+  {
+    "id": "biet_kich", "glyph": "b", "sex": "male", "name": "Toán biệt kích", "era": [1960, 1975], "color": "olive_dark", "speed": 110, "threat": 4, "tags": ["human", "soldier"],
+    "attributes": {"strength": 3, "agility": 4, "wits": 3, "empathy": 0},
+    "skills": {"shoot": 3, "sneak": 3, "scout": 2},
+    "weapon": "sung_carbine_m1", "armor": "ao_linh_kaki", "loot_table": "cache_rare"
+  },
+  {
+    "id": "nguoi_dua_tin", "glyph": "f", "name": "Lính trạm", "era_names": [[1858, "Lính trạm"], [1900, "Người đưa thư"], [1945, "Giao liên"], [1955, "Người đưa tin"]],
+    "color": "bone", "speed": 110, "threat": 1, "tags": ["human"], "attitude": "neutral",
+    "attributes": {"strength": 2, "agility": 3, "wits": 3, "empathy": 2},
+    "skills": {"move": 2, "scout": 1, "persuade": 1},
+    "weapon": "dao_gam", "armor": "ao_vai", "shield": null, "loot_table": "human_common"
+  }
+]

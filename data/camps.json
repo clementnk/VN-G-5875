@@ -1,0 +1,52 @@
+{
+  "description": "Làng xóm trong vùng (game/camps.py): người buôn ngồi cố định ở sạp chợ, dân làng, lính lệ. Kẻ thù chung vào làng thì cả làng báo động: dân và người buôn bỏ chạy, chỉ lính lệ và người gan dạ xông ra đánh. Hàng bày bán lọc theo năm (eras.py).",
+  "chance_by_danger": [0.95, 0.85, 0.65, 0.4, 0.2],
+  "radius": [5, 7],
+  "min_cells": 30,
+  "start_gap": 6,
+  "names": ["Chợ phiên", "Xóm chài", "Làng", "Phố chợ", "Bến ghe", "Xóm nhà lá"],
+  "merchants": [1, 3],
+  "residents": [2, 5],
+  "guards": [1, 3],
+  "brave_chance": 0.15,
+  "alarm_margin": 3,
+  "calm_turns": 12,
+  "titles": {"male": "Chú", "female": "Cô"},
+  "guard_title": "Lính lệ",
+  "lines": {
+    "alarm": ["{threat} vào làng rồi! Chạy đi bà con ơi!", "Có {threat}! Đóng cửa lại!"],
+    "merchant_flee": ["Bỏ sạp chạy thôi, giữ cái mạng trước đã!", "Hàng hoá gì nữa, chạy!"],
+    "guard_fight": ["Anh em ra chặn {threat} lại!", "Bà con vô nhà đi, để tụi tôi lo!"],
+    "brave_fight": ["Tụi bay tưởng làng này không có ai à!", "Chạy hoài sao được, đánh nó!"],
+    "calm": ["Đi rồi... Ai bị thương không?", "Yên rồi bà con ơi."],
+    "angry": ["Nó đánh người trong làng! Bắt lấy nó!"]
+  },
+  "trade": {
+    "kind_prices": {"medicine": 6, "radmed": 10, "chem": 8, "collectible": 25, "material": 2,
+                    "prewar": 3, "ritual": 6,
+                    "ammo": 2, "tool": 12},
+    "item_prices": {"tui_cuu_thuong": 10, "gao": 3, "dau_lua": 5, "thuong_son": 14, "may_dong_ho": 4,
+                    "thuoc_sung": 3, "xang": 6, "penicillin": 18,
+                    "dan_giay": 5, "ten_no": 6, "mui_ten": 1, "go_vun": 1, "giay_vun": 1},
+    "sell_ratio": 0.5,
+    "persuade_discount": 0.05,
+    "max_discount": 0.3,
+    "purse": [20, 60]
+  },
+  "shops": {
+    "tap_hoa": {"name": "hàng xén", "stock": {"gao": [2, 5], "muoi_hot": [1, 4], "nen": [1, 3], "nhang": [1, 4],
+                                            "giay_vang_ma": [0, 3], "dau_lua": [0, 2], "nhua_cay": [0, 2],
+                                            "trau_cau": [0, 2], "ong_hang_mau": [0, 2]}},
+    "thuoc": {"name": "thuốc bắc", "stock": {"bang_gac": [2, 5], "tui_cuu_thuong": [0, 2], "thuoc_an_than": [0, 2],
+                                        "cao_thuoc_nam": [1, 3], "ky_ninh": [0, 2], "thuong_son": [0, 1],
+                                        "nha_phien": [0, 1], "thao_moc": [1, 3], "diem_tieu": [0, 2]}},
+    "ve_chai": {"name": "đồ sắt", "stock": {"day_thep": [1, 4], "may_dong_ho": [0, 2], "luu_huynh": [1, 3], "ong_sat": [1, 3],
+                                            "lo_xo": [0, 2], "than_tre": [1, 3], "vai_vun": [1, 3], "thuoc_sung": [0, 3],
+                                            "tua_vit": [0, 1], "mo_let": [0, 1],
+                                            "kim_cat": [0, 1], "xa_beng": [0, 1], "cua_sat": [0, 1],
+                                            "dan_chi": [0, 6], "dan_ghem": [0, 6], "dan_9mm": [0, 4]}},
+    "sach_cu": {"name": "sách vở", "stock": {"so_tay_co_khi": [0, 1], "cam_nang_quan_y": [0, 1],
+                                            "tap_chi_san_ban": [0, 1], "ban_do_dia_hinh": [0, 1],
+                                            "tranh_dong_ho": [0, 1], "tien_minh_mang": [0, 1], "sac_phong": [0, 1]}}
+  }
+}

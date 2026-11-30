@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["attribute", "thresholds", "unknown_name", "level_names", "low", "mid_known", "high_known",
+               "condition", "addiction", "material", "special"],
+  "$defs": {
+    "texts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "pair": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string", "minLength": 1}}
+  },
+  "properties": {
+    "attribute": {"type": "string"},
+    "thresholds": {
+      "type": "object", "additionalProperties": false, "required": ["mid", "high"],
+      "properties": {"mid": {"type": "integer", "minimum": 1}, "high": {"type": "integer", "minimum": 1}}
+    },
+    "unknown_name": {"type": "string", "minLength": 1},
+    "level_names": {
+      "type": "object", "additionalProperties": false, "required": ["low", "mid", "high"],
+      "properties": {"low": {"type": "string"}, "mid": {"type": "string"}, "high": {"type": "string"}}
+    },
+    "low": {"type": "object", "additionalProperties": {"$ref": "#/$defs/texts"}},
+    "mid_known": {"type": "string", "minLength": 1},
+    "high_known": {"type": "string", "minLength": 1},
+    "condition": {
+      "type": "object", "additionalProperties": false, "required": ["broken", "worn", "good"],
+      "properties": {"broken": {"$ref": "#/$defs/pair"}, "worn": {"$ref": "#/$defs/pair"}, "good": {"$ref": "#/$defs/pair"}}
+    },
+    "addiction": {
+      "type": "object", "additionalProperties": false, "required": ["mid", "high"],
+      "properties": {"mid": {"type": "string"}, "high": {"type": "string"}}
+    },
+    "material": {
+      "type": "object", "additionalProperties": false, "required": ["mid", "high"],
+      "properties": {"mid": {"type": "string"}, "high": {"type": "string"}}
+    },
+    "special": {"type": "object", "additionalProperties": {"type": "string"}}
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "description", "effect"],
+    "properties": {
+      "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "name": {"type": "string", "minLength": 1},
+      "description": {"type": "string"},
+      "effect": {
+        "oneOf": [
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "skill", "dice"],
+            "properties": {
+              "type": {"const": "skill_bonus"},
+              "skill": {"type": "string"},
+              "dice": {"type": "integer", "minimum": 1, "maximum": 3}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "attribute", "value"],
+            "properties": {
+              "type": {"const": "attribute_bonus"},
+              "attribute": {"type": "string"},
+              "value": {"type": "integer", "minimum": 1, "maximum": 2}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "value"],
+            "properties": {
+              "type": {"const": "armor_bonus"},
+              "value": {"type": "integer", "minimum": 1, "maximum": 3}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "key"],
+            "properties": {
+              "type": {"const": "special"},
+              "key": {"enum": ["rad_heal", "eat_anything", "hold_breath", "night_vision"]}
+            }
+          }
+        ]
+      }
+    }
+  }
+}

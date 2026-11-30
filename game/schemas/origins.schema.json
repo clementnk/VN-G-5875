@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["occupations"],
+  "properties": {
+    "description": {"type": "string"},
+    "occupations": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "description", "attributes", "skills", "weapon", "armor", "items", "scrap"],
+      "properties": {"id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+                     "name": {"type": "string"}, "description": {"type": "string"},
+                     "era": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2,
+                             "description": "[năm đầu, năm cuối] nghề này có; không ghi = cả 1858–1975"},
+                     "parts": {"type": "array", "minItems": 1, "items": {"enum": ["bac", "trung", "nam"]},
+                               "description": "miền có nghề này; không ghi = cả nước"},
+                     "sex": {"enum": ["male", "female"], "description": "chỉ một giới làm nghề này; không ghi = cả hai"},
+                     "age": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2,
+                             "description": "[tuổi nhỏ nhất, lớn nhất]; không ghi = theo rules.age"},
+                     "attributes": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                     "skills": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string"}},
+                     "weapon": {"type": "string"}, "armor": {"type": "string"},
+                     "items": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+                     "scrap": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}}}}}
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "attributes": ["strength", "agility", "wits", "empathy"],
+  "character_creation": {
+    "attribute_min": 1,
+    "attribute_max": 4,
+    "attribute_total": 14,
+    "skill_points": 10,
+    "skill_max_at_creation": 3
+  },
+  "age": {
+    "description": "Tuổi người chơi lúc tạo nhân vật (aging.py). Mỗi bậc áp tới hết tuổi `to`: tổng điểm chỉ số, điểm kỹ năng, trần từng chỉ số, talent tặng thêm, uy tín ban đầu, hệ số hồi máu. Sau `decline_from` tuổi mỗi lần sinh nhật có `decline_chance` mất 1 điểm của một chỉ số trong `decline_attributes` (không dưới 1). Từ `death_from` tuổi mỗi sinh nhật có thể qua đời vì tuổi già: `death_chance` + `death_step` cho mỗi năm vượt.",
+    "min": 18, "max": 60, "default": 30,
+    "bands": [
+      {"to": 25, "name": "Trai tráng",  "attribute_total": 15, "skill_points": 7,  "caps": {"strength": 5, "agility": 5, "wits": 4, "empathy": 4}, "talents": 0, "reputation": -5, "heal_mult": 1.5},
+      {"to": 40, "name": "Sung sức",    "attribute_total": 14, "skill_points": 10, "caps": {"strength": 4, "agility": 4, "wits": 4, "empathy": 4}, "talents": 0, "reputation": 0,  "heal_mult": 1.0},
+      {"to": 50, "name": "Trung niên",  "attribute_total": 13, "skill_points": 13, "caps": {"strength": 4, "agility": 4, "wits": 5, "empathy": 5}, "talents": 1, "reputation": 5,  "heal_mult": 0.8},
+      {"to": 60, "name": "Có tuổi",     "attribute_total": 12, "skill_points": 15, "caps": {"strength": 3, "agility": 3, "wits": 5, "empathy": 5}, "talents": 1, "reputation": 10, "heal_mult": 0.6}
+    ],
+    "decline_from": 41, "decline_chance": 0.35, "decline_attributes": ["strength", "agility"],
+    "death_from": 61, "death_chance": 0.02, "death_step": 0.01
+  },
+  "family": {
+    "description": "Dòng tộc (family.py): tuổi lấy vợ/chồng, sính lễ [ít, nhiều], vợ lẽ tới năm polygamy_until, tối đa max_spouses; mỗi năm có birth_per_year cơ hội có mang khi người mẹ trong tuổi fertile; trẻ dưới infant_age tuổi mỗi năm có infant_death_per_year chết yểu; con từ heir_min_age tuổi nối dõi được, hưởng inherit_reputation uy tín; học từ school_age.",
+    "marry_min_age": 18, "dowry": [15, 60], "polygamy_until": 1958, "max_spouses": 3, "inlaw_reputation": 25,
+    "birth_per_year": 0.45, "fertile": [18, 42], "pregnancy_days": 280,
+    "infant_age": 5, "infant_death_per_year": 0.05,
+    "heir_min_age": 16, "inherit_reputation": 0.75, "school_age": [6, 15],
+    "school": {
+      "chu":  {"name": "chữ",  "cost": 12, "max": 3, "skills": ["persuade", "heal", "lead"]},
+      "vo":   {"name": "võ",   "cost": 10, "max": 3, "skills": ["fight", "move", "endure"]},
+      "nghe": {"name": "nghề", "cost": 8,  "max": 3, "skills": ["tech", "survival", "force"]}
+    }
+  },
+  "live": {
+    "description": "Sống qua ngày (rest.py): các lựa chọn số ngày; mỗi ngày có event_chance + event_per_danger × mức nguy hiểm vùng gặp chuyện (bảng events của travel.json) thì dừng; stop_on_big_news: dừng khi người đưa tin mang tin lớn tới; day_seconds: giao diện cho mỗi ngày trôi trong ngần ấy giây (cả quãng từ min_seconds tới max_seconds), nhấn phím là dừng.",
+    "options": [{"days": 1, "name": "Một ngày"}, {"days": 7, "name": "Một tuần"},
+                {"days": 30, "name": "Một tháng"}, {"days": 91, "name": "Một mùa"}],
+    "event_chance": 0.02, "event_per_danger": 0.01, "stop_on_big_news": true,
+    "day_seconds": 0.25, "min_seconds": 1.5, "max_seconds": 20
+  },
+  "derived": {"health_max": ["strength", "agility"], "resolve_max": ["wits", "empathy"]},
+  "dice": {"max_pushes": 1, "damage_per_extra_success": 1},
+  "world": {
+    "fov_radius": 8,
+    "fov_aspect": 2.0,
+    "enemy_sight_radius": 7,
+    "action_cost": 100,
+    "player_speed": 100,
+    "default_speed": 100,
+    "wander_chance": 0.5,
+    "wander_radius": 4,
+    "zone_size": [64, 32],
+    "start_region": "hoc_mon",
+    "start_weather": "nang",
+    "minutes_per_turn": 5,
+    "start_hour": 6,
+    "start_date": "1858-09-01",
+    "night_fov_radius": 4,
+    "night_light": 35,
+    "rest_max_turns": 300,
+    "regen_every": 15,
+    "dusk_fov_radius": 6,
+    "min_fov_radius": 3,
+    "night_enemy_sight_radius": 5,
+    "night_encounter_mult": 1.5,
+    "weather_change_every": 40,
+    "caches_per_zone": [2, 4],
+    "neutral_chance": 0.3,
+    "dying_turns": 25,
+    "spare_join_chance": 0.4,
+    "spare_reputation": 15,
+    "rad_gain_chance": 0.05,
+    "rads_per_damage": 10,
+    "gas": {
+      "emit_chance": 0.04,
+      "emit_density": 4,
+      "spread_chance": 0.5,
+      "decay_chance": 0.3,
+      "harm_density": 3,
+      "harm_chance": 0.5,
+      "wind_change_chance": 0.1,
+      "immune_tags": ["irradiated", "machine"]
+    }
+  },
+  "progression": {
+    "level_xp": [0, 10, 25, 45, 70, 100, 140, 190, 250, 320],
+    "xp_after_table": 80,
+    "xp_per_threat": 3,
+    "xp_new_region": 5,
+    "xp_craft": 2,
+    "attribute_points_per_level": 1,
+    "skill_points_per_level": 2,
+    "talent_points_per_level": 1,
+    "start_talent_points": 1,
+    "night_vision_bonus": 2
+  },
+  "items": {"status_bonus_cap": 3, "permanent_skill_max": 5, "permanent_attribute_max": 5, "heal_bonus_per_success": 1},
+  "combat": {
+    "range_bands": ["melee", "near", "far"],
+    "band_max_distance": {"melee": 1, "near": 6, "far": 12},
+    "ranged_in_melee_modifier": -1,
+    "armor_piercing_divisor": 2,
+    "max_rounds": 100,
+    "body_parts": [
+      {"id": "torso", "name": "Thân", "dice_modifier": 0, "damage_bonus": 0, "effect": null},
+      {"id": "head", "name": "Đầu", "dice_modifier": -2, "damage_bonus": 2, "effect": null},
+      {"id": "arms", "name": "Tay", "dice_modifier": -1, "damage_bonus": 0, "effect": "weapon_damage"},
+      {"id": "legs", "name": "Chân", "dice_modifier": -1, "damage_bonus": 0, "effect": "immobilize"}
+    ]
+  },
+  "revive": {"hours": [2, 12], "health_frac": 0.5, "resolve_frac": 0.5, "item_loss_chance": 0.5,
+             "debuff_turns": [150, 400], "debuff_name": "Suy nhược",
+             "debuff": {"attribute:strength": -1, "attribute:agility": -1, "attribute:wits": -1},
+             "enemy_leave_radius": 10},
+  "important": {
+    "important": {"attributes": {"strength": 2, "agility": 1}, "armor": "ao_da_trau"},
+    "famous":    {"attributes": {"strength": 3, "agility": 2}, "armor": "giap_tran"}
+  },
+  "speech": {"polite_min": 0, "temper": 25, "know_after_talk": true, "famous_bonus": 20},
+  "skill_effects": {
+    "sneak_sight_per_level": 1,
+    "sneak_min_sight": 2,
+    "sneak_attack_dice": 2,
+    "move_dodge_per": 2,
+    "move_travel_per_level": 0.05,
+    "endure_rad_per_level": 0.1,
+    "endure_gas_per_level": 0.15,
+    "endure_min_factor": 0.4,
+    "force_heavy_per": 2,
+    "persuade_join_per_level": 0.05,
+    "persuade_reward_per_level": 0.1,
+    "talk_threat_penalty": 1,
+    "lead_dice_per": 2,
+    "lead_courage_per_level": 5,
+    "survival_event_per_level": 0.1,
+    "survival_find_per_level": 0.05,
+    "survival_min_factor": 0.4
+  },
+  "noise": {
+    "linger_turns": 3,
+    "enemy_hearing": 0.6,
+    "categories": {
+      "melee": "melee",
+      "natural": "beast",
+      "ballistic": "gunshot",
+      "explosive": "explosion"
+    },
+    "kinds": {
+      "gunshot": {"radius": 24, "glyph": "!", "text": "Tiếng súng nổ"},
+      "explosion": {"radius": 32, "glyph": "*", "text": "Tiếng nổ lớn"},
+      "melee": {"radius": 7, "glyph": "!", "text": "Tiếng ẩu đả"},
+      "beast": {"radius": 8, "glyph": "!", "text": "Tiếng gầm gừ"},
+      "shout": {"radius": 14, "glyph": "!", "text": "Tiếng ai đó gọi lớn"},
+      "footsteps": {"radius": 5, "glyph": "♪", "text": "Tiếng bước chân"}
+    }
+  }
+}

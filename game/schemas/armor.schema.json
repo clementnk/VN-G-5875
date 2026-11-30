@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "origin", "slot", "armor_value", "agility_penalty", "description"],
+    "properties": {
+      "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "name": {"type": "string", "minLength": 1},
+      "era": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "[năm đầu, năm cuối] món này có ở Việt Nam (eras.py); không ghi = cả 1858–1975"},
+      "origin": {"enum": ["vn", "foreign", "natural"], "description": "vn: đồ Việt Nam; foreign: đồ nước ngoài có bán/dùng ở Việt Nam; natural: không phải sản phẩm (tay không, nanh vuốt, đồ lấy từ xác thú, cây cỏ)"},
+      "slot": {"enum": ["body", "shield"]},
+      "armor_value": {"type": "integer", "minimum": 1, "maximum": 8},
+      "agility_penalty": {"type": "integer", "minimum": 0, "maximum": 3},
+      "covers": {"type": "array", "items": {"enum": ["head", "torso", "arm", "leg"]}, "uniqueItems": true,
+                 "description": "Bộ phận được giáp bao bọc: nhẹ vết thương hơn, không bị đứt lìa (wounds.py)"},
+      "description": {"type": "string"},
+      "next": {"type": "string", "description": "Món thay thế khi món này hết thời (eras.substitute)"}
+    }
+  }
+}

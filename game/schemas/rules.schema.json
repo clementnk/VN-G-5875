@@ -1,0 +1,676 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "attributes",
+    "character_creation",
+    "derived",
+    "dice",
+    "world",
+    "progression",
+    "items",
+    "combat",
+    "noise"
+  ],
+  "properties": {
+    "family": {"type": "object", "description": "Dòng tộc (family.py)"},
+    "live": {
+      "type": "object",
+      "description": "Sống qua ngày (rest.py)",
+      "additionalProperties": false,
+      "required": ["options", "event_chance", "event_per_danger", "stop_on_big_news", "day_seconds", "min_seconds", "max_seconds"],
+      "properties": {
+        "description": {"type": "string"},
+        "options": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false,
+          "required": ["days", "name"], "properties": {"days": {"type": "integer", "minimum": 1}, "name": {"type": "string"}}}},
+        "event_chance": {"type": "number", "minimum": 0, "maximum": 1},
+        "event_per_danger": {"type": "number", "minimum": 0, "maximum": 1},
+        "stop_on_big_news": {"type": "boolean"},
+        "day_seconds": {"type": "number", "minimum": 0, "maximum": 5},
+        "min_seconds": {"type": "number", "minimum": 0},
+        "max_seconds": {"type": "number", "minimum": 0}
+      }
+    },
+    "age": {
+      "type": "object",
+      "description": "Tuổi lúc tạo nhân vật và già đi (aging.py)",
+      "additionalProperties": false,
+      "required": ["min", "max", "default", "bands", "decline_from", "decline_chance", "decline_attributes",
+                   "death_from", "death_chance", "death_step"],
+      "properties": {
+        "description": {"type": "string"},
+        "min": {"type": "integer", "minimum": 1},
+        "max": {"type": "integer", "minimum": 1},
+        "default": {"type": "integer", "minimum": 1},
+        "bands": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["to", "name", "attribute_total", "skill_points", "caps", "talents", "reputation", "heal_mult"],
+          "properties": {
+            "to": {"type": "integer", "minimum": 1},
+            "name": {"type": "string"},
+            "attribute_total": {"type": "integer", "minimum": 1},
+            "skill_points": {"type": "integer", "minimum": 0},
+            "caps": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+            "talents": {"type": "integer", "minimum": 0},
+            "reputation": {"type": "integer"},
+            "heal_mult": {"type": "number", "exclusiveMinimum": 0}
+          }}},
+        "decline_from": {"type": "integer", "minimum": 1},
+        "decline_chance": {"type": "number", "minimum": 0, "maximum": 1},
+        "decline_attributes": {"type": "array", "items": {"type": "string"}},
+        "death_from": {"type": "integer", "minimum": 1},
+        "death_chance": {"type": "number", "minimum": 0, "maximum": 1},
+        "death_step": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "revive": {
+      "type": "object",
+      "description": "Gượng dậy sau khi bị hạ gục khi không chơi Hardcore (downed.py)",
+      "additionalProperties": false,
+      "required": ["hours", "health_frac", "resolve_frac", "item_loss_chance", "debuff_turns", "debuff_name",
+                   "debuff", "enemy_leave_radius"],
+      "properties": {
+        "hours": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2},
+        "health_frac": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "resolve_frac": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "item_loss_chance": {"type": "number", "minimum": 0, "maximum": 1},
+        "debuff_turns": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+        "debuff_name": {"type": "string"},
+        "debuff": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "enemy_leave_radius": {"type": "integer", "minimum": 0}
+      }
+    },
+    "important": {
+      "type": "object",
+      "description": "Người quan trọng cứng cáp hơn: chỉ số cộng thêm, giáp (GameState.make_important)",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["attributes"],
+        "properties": {
+          "attributes": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+          "armor": {"type": "string"}
+        }
+      }
+    },
+    "speech": {
+      "type": "object",
+      "description": "Cách NPC xưng hô với người chơi (speech.py)",
+      "additionalProperties": false,
+      "required": ["polite_min", "temper", "know_after_talk", "famous_bonus"],
+      "properties": {
+        "polite_min": {"type": "integer", "description": "Thiện cảm tối thiểu để người lạ gọi cậu/xưng tôi"},
+        "temper": {"type": "integer", "minimum": 0, "description": "Tính khí riêng mỗi người lạ, ±temper"},
+        "know_after_talk": {"type": "boolean", "description": "Nói chuyện tử tế một lần thì thành người quen"},
+        "famous_bonus": {"type": "integer", "description": "Thiện cảm cộng thêm của người nổi tiếng (famous.py)"}
+      }
+    },
+    "skill_effects": {
+      "type": "object",
+      "description": "Kỹ năng phụ ảnh hưởng thế nào (xem GameState.skill_level và các chỗ dùng)",
+      "additionalProperties": {"type": "number", "minimum": 0}
+    },
+    "progression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level_xp",
+        "xp_after_table",
+        "xp_per_threat",
+        "xp_new_region",
+        "xp_craft",
+        "attribute_points_per_level",
+        "skill_points_per_level",
+        "talent_points_per_level",
+        "start_talent_points",
+        "night_vision_bonus"
+      ],
+      "properties": {
+        "level_xp": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "xp_after_table": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "xp_per_threat": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "xp_new_region": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "xp_craft": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attribute_points_per_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skill_points_per_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "talent_points_per_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "start_talent_points": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "night_vision_bonus": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      }
+    },
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status_bonus_cap",
+        "permanent_skill_max",
+        "permanent_attribute_max",
+        "heal_bonus_per_success"
+      ],
+      "properties": {
+        "status_bonus_cap": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "permanent_skill_max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "permanent_attribute_max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "heal_bonus_per_success": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        }
+      }
+    },
+    "attributes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      }
+    },
+    "character_creation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attribute_min",
+        "attribute_max",
+        "attribute_total",
+        "skill_points",
+        "skill_max_at_creation"
+      ],
+      "properties": {
+        "attribute_min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attribute_max": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "attribute_total": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "skill_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skill_max_at_creation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "derived": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "health_max",
+        "resolve_max"
+      ],
+      "properties": {
+        "health_max": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolve_max": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_pushes",
+        "damage_per_extra_success"
+      ],
+      "properties": {
+        "max_pushes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "damage_per_extra_success": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fov_radius",
+        "fov_aspect",
+        "night_light",
+        "rest_max_turns",
+        "regen_every",
+        "enemy_sight_radius",
+        "action_cost",
+        "player_speed",
+        "default_speed",
+        "wander_chance",
+        "wander_radius",
+        "gas",
+        "zone_size",
+        "start_region",
+        "start_weather",
+        "minutes_per_turn",
+        "start_hour",
+        "night_fov_radius",
+        "dusk_fov_radius",
+        "min_fov_radius",
+        "night_enemy_sight_radius",
+        "night_encounter_mult",
+        "weather_change_every",
+        "caches_per_zone",
+        "rad_gain_chance",
+        "rads_per_damage"
+      ],
+      "properties": {
+        "fov_radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "fov_aspect": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "night_light": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100
+        },
+        "rest_max_turns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "regen_every": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "enemy_sight_radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "action_cost": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "player_speed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "default_speed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "wander_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "wander_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30
+        },
+        "zone_size": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 24,
+            "maximum": 200
+          }
+        },
+        "start_region": {
+          "type": "string"
+        },
+        "start_weather": {
+          "type": "string"
+        },
+        "minutes_per_turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "start_date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "start_hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "night_fov_radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "dusk_fov_radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "min_fov_radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "night_enemy_sight_radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "night_encounter_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "weather_change_every": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "neutral_chance": {"type": "number", "minimum": 0, "maximum": 1, "description": "Xác suất một nhóm người gặp ngẫu nhiên là trung lập"},
+        "dying_turns": {"type": "integer", "minimum": 1, "description": "Số lượt người gục hấp hối trước khi tắt thở"},
+        "spare_join_chance": {"type": "number", "minimum": 0, "maximum": 1, "description": "Xác suất người được cứu muốn đi theo làm đồng đội"},
+        "spare_reputation": {"type": "integer", "minimum": 0, "description": "Cảm tình phe cộng thêm khi cứu một người của phe đó"},
+        "caches_per_zone": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "rad_gain_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rads_per_damage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "gas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "emit_chance",
+            "emit_density",
+            "spread_chance",
+            "decay_chance",
+            "harm_density",
+            "harm_chance",
+            "wind_change_chance",
+            "immune_tags"
+          ],
+          "properties": {
+            "emit_chance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "emit_density": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9
+            },
+            "spread_chance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "decay_chance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "harm_density": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "harm_chance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "wind_change_chance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "immune_tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "combat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "range_bands",
+        "band_max_distance",
+        "ranged_in_melee_modifier",
+        "armor_piercing_divisor",
+        "max_rounds",
+        "body_parts"
+      ],
+      "properties": {
+        "range_bands": {
+          "const": [
+            "melee",
+            "near",
+            "far"
+          ]
+        },
+        "band_max_distance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "melee",
+            "near",
+            "far"
+          ],
+          "properties": {
+            "melee": {
+              "const": 1
+            },
+            "near": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "far": {
+              "type": "integer",
+              "minimum": 3
+            }
+          }
+        },
+        "ranged_in_melee_modifier": {
+          "type": "integer",
+          "maximum": 0
+        },
+        "armor_piercing_divisor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_rounds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "body_parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "dice_modifier",
+              "damage_bonus",
+              "effect"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dice_modifier": {
+                "type": "integer",
+                "minimum": -4,
+                "maximum": 0
+              },
+              "damage_bonus": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "effect": {
+                "enum": [
+                  null,
+                  "weapon_damage",
+                  "immobilize"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "noise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "linger_turns",
+        "enemy_hearing",
+        "categories",
+        "kinds"
+      ],
+      "properties": {
+        "linger_turns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "categories": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "kinds": {
+          "type": "object",
+          "required": [
+            "footsteps"
+          ],
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "radius",
+              "glyph",
+              "text"
+            ],
+            "properties": {
+              "radius": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "glyph": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "enemy_hearing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        }
+      }
+    }
+  }
+}

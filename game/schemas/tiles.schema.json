@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["glyph", "id", "name", "walkable", "transparent", "cover", "color"],
+    "properties": {
+      "glyph": {"type": "string", "minLength": 1, "maxLength": 1},
+      "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "name": {"type": "string", "minLength": 1},
+      "walkable": {"type": "boolean"},
+      "transparent": {"type": "boolean"},
+      "cover": {"type": "integer", "minimum": 0, "maximum": 4},
+      "anim": {"type": "string", "minLength": 1, "description": "Các ký tự luân phiên theo lượt (nước gợn sóng...)"},
+      "emits": {"enum": ["gas"], "description": "Ô thỉnh thoảng sinh ra khí"},
+      "color": {"type": "string", "description": "Tên màu trong palette.json"},
+      "bg": {"type": "string", "description": "Màu nền (palette.json), mặc định nền chung"},
+      "variants": {"type": "string", "minLength": 1, "description": "Ký tự hiển thị, chọn theo vị trí ô"},
+      "colors": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Màu thay thế, chọn theo vị trí ô"},
+      "roof": {"type": "boolean", "description": "Ô có mái che (trong nhà): không mưa, không mưa chướng khí"},
+      "radiation": {"type": "integer", "minimum": 0, "maximum": 9, "description": "Mức lam chướng khi đứng trên ô (hoặc cạnh ô không đi được)"}
+    }
+  }
+}

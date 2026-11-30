@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+morgue/
+saves/
+build/
+dist/
+*.spec
+crashlogs/
+*.sav
+*.zip
+*.egg-info/

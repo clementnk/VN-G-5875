@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["chance_by_danger", "radius", "min_cells", "start_gap", "names", "merchants", "residents", "guards",
+               "brave_chance", "alarm_margin", "calm_turns", "titles", "guard_title", "lines", "trade", "shops"],
+  "$defs": {
+    "range": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}},
+    "lines": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  },
+  "properties": {
+    "description": {"type": "string"},
+    "chance_by_danger": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0, "maximum": 1}},
+    "radius": {"$ref": "#/$defs/range"},
+    "min_cells": {"type": "integer", "minimum": 1},
+    "start_gap": {"type": "integer", "minimum": 0},
+    "names": {"$ref": "#/$defs/lines"},
+    "merchants": {"$ref": "#/$defs/range"},
+    "residents": {"$ref": "#/$defs/range"},
+    "guards": {"$ref": "#/$defs/range"},
+    "brave_chance": {"type": "number", "minimum": 0, "maximum": 1},
+    "alarm_margin": {"type": "integer", "minimum": 0},
+    "calm_turns": {"type": "integer", "minimum": 1},
+    "titles": {"type": "object", "required": ["male", "female"], "additionalProperties": {"type": "string"}},
+    "guard_title": {"type": "string"},
+    "lines": {"type": "object", "additionalProperties": false,
+              "required": ["alarm", "merchant_flee", "guard_fight", "brave_fight", "calm", "angry"],
+              "patternProperties": {"^[a-z_]+$": {"$ref": "#/$defs/lines"}}},
+    "trade": {"type": "object", "additionalProperties": false,
+              "required": ["kind_prices", "item_prices", "sell_ratio", "persuade_discount", "max_discount", "purse"],
+              "properties": {
+                "kind_prices": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+                "item_prices": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+                "sell_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+                "persuade_discount": {"type": "number", "minimum": 0, "maximum": 1},
+                "max_discount": {"type": "number", "minimum": 0, "maximum": 1},
+                "purse": {"$ref": "#/$defs/range"}}},
+    "shops": {"type": "object", "minProperties": 1, "additionalProperties": {
+      "type": "object", "required": ["name", "stock"], "additionalProperties": false,
+      "properties": {"name": {"type": "string"},
+                     "stock": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/range"}}}}}
+  }
+}

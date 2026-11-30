@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["deeds", "who", "spread", "events", "gifts", "talk", "life"],
+  "$defs": {"lines": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+            "range": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}}},
+  "properties": {
+    "description": {"type": "string"},
+    "deeds": {"type": "object", "additionalProperties": {
+      "type": "object", "required": ["text", "goodwill", "heat", "events"], "additionalProperties": false,
+      "properties": {"text": {"type": "string"}, "goodwill": {"type": "integer"}, "heat": {"type": "integer", "minimum": 0},
+                     "events": {"type": "array", "items": {"type": "string"}}}}},
+    "who": {"type": "object", "required": ["known", "male", "female", ""], "additionalProperties": {"type": "string"}},
+    "spread": {"type": "object", "required": ["neighbor_chance", "max_age_days", "know_chance", "camp_bonus", "goodwill_cap"],
+               "additionalProperties": {"type": "number"}},
+    "events": {"type": "object", "required": ["chance_per_turn", "cooldown_turns"],
+               "properties": {"chance_per_turn": {"type": "number", "minimum": 0, "maximum": 1},
+                              "cooldown_turns": {"type": "integer", "minimum": 0}},
+               "additionalProperties": {"type": ["object", "number"],
+                 "properties": {"kind": {"type": "string"}, "count": {"$ref": "#/$defs/range"}, "hostile": {"type": "boolean"},
+                                "gift": {"type": "boolean"}, "min_heat": {"type": "integer"}, "name": {"type": "string"},
+                                "line": {"type": "string"}}}},
+    "gifts": {"type": "object", "required": ["scrap", "items"],
+              "properties": {"scrap": {"$ref": "#/$defs/range"}, "items": {"$ref": "#/$defs/lines"}}},
+    "talk": {"type": "object", "required": ["good", "bad"], "additionalProperties": {"$ref": "#/$defs/lines"}},
+    "life": {"type": "object", "required": ["night", "dan_cu"], "additionalProperties": {
+      "type": "array", "minItems": 1, "items": {"type": "object", "required": ["text", "pose"], "additionalProperties": false,
+        "properties": {"text": {"type": "string"}, "pose": {"type": "string"}}}}}
+  }
+}

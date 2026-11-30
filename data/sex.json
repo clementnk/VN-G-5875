@@ -1,0 +1,64 @@
+{
+  "description": "Giới tính sinh học (game/sex.py): tên, cách xưng hô, và cách từng loại NPC phản ứng với giới tính của người chơi. Thú, máy móc, người hoá dại không có giới tính trong game và không phản ứng.",
+  "sexes": {
+    "male": {"name": "Nam", "polite": "cậu", "rude_noun": "thằng kia",
+             "middle": ["Văn", "Hữu", "Đức", "Công", "Quốc", "Minh", "Gia", "Bảo", "Thanh", "Hoài", "Trọng", "Tấn"],
+             "given": ["Hùng", "Sơn", "Phúc", "Tuấn", "Kiên", "Quang", "Lực", "Đạt", "Thái", "Khang", "Lộc", "Tín",
+                       "Phát", "Toàn", "Nghĩa", "Lâm", "Hiếu", "Minh", "Tâm", "Bảy", "Mười", "Út", "Dũng", "Vinh", "Thịnh", "Nhân"]},
+    "female": {"name": "Nữ", "polite": "cô", "rude_noun": "con kia",
+               "middle": ["Thị", "Ngọc", "Thuỳ", "Mỹ", "Kim", "Thanh", "Minh", "Bảo", "Gia", "Hoài", "Diễm", "Phương"],
+               "given": ["Lan", "Thảo", "Hạnh", "Nga", "Liên", "Diệp", "Trinh", "Nhung", "Vy", "Nhi", "Duyên", "Hằng",
+                         "My", "Trâm", "Châu", "Oanh", "Tâm", "Bảy", "Mười", "Út", "Hoa", "Mai", "Thu", "Yến", "Loan", "Ngân"]}
+  },
+  "npc_female_chance": 0.4,
+  "reactions": {
+    "scavver": {
+      "about": "Kẻ nhặt rác đói ăn, thấy phụ nữ đi một mình thì tưởng dễ ăn; thấy đàn ông lạ cầm vũ khí thì thủ thế, khó nói chuyện.",
+      "rules": [
+        {"player": "female", "underestimate": 1, "lines": ["Ê, {ke}! Để cái túi lại rồi đi đi.", "Có một mình hả? Đưa đồ đây cho nhanh."]},
+        {"player": "male", "persuade": -1, "lines": ["Đứng yên đó! {Cau} bước thêm bước nữa là {toi} đánh."]}
+      ]
+    },
+    "bandit_chief": {
+      "about": "Thủ lĩnh băng cướp sĩ diện: coi thường phụ nữ nên không thèm nghe, nhưng cũng vì vậy mà sơ hở. Gặp đàn ông thì muốn so tài.",
+      "rules": [
+        {"player": "female", "underestimate": 2, "persuade": -1, "lines": ["Bọn bay để {toi} lo {ke}. Một mình {toi} là đủ.", "Đàn bà con gái mà dám tới đây à?"]},
+        {"player": "male", "lines": ["Có gan thì lại đây đấu tay đôi với {toi}!"]}
+      ]
+    },
+    "quai_xe": {
+      "about": "Quái xế quen gây sự: chọc ghẹo phụ nữ, khinh thường nên ra đòn ẩu; gặp đàn ông thì hung hăng, khó dàn hoà.",
+      "rules": [
+        {"player": "female", "underestimate": 1, "lines": ["Ê {ke}, lên xe đi với bọn {toi} không?", "Đi đâu một mình vậy? Đứng lại coi!"]},
+        {"player": "male", "persuade": -1, "lines": ["Nhìn cái gì {ke}? Muốn ăn đòn hả?"]}
+      ]
+    },
+    "lu_khach": {
+      "about": "Lữ khách đi đường xa, cảnh giác với đàn ông lạ, nhất là khi chính họ là phụ nữ; phụ nữ gặp nhau ngoài đường dễ tin nhau hơn.",
+      "rules": [
+        {"player": "female", "goodwill": 5},
+        {"player": "female", "npc": "female", "goodwill": 15, "lines": ["Cũng đi một mình hả? Ngồi nghỉ chút đi, {toi} kể đường cho mà đi."]},
+        {"player": "male", "npc": "female", "goodwill": -15, "lines": ["Đứng đó nói được rồi, đừng lại gần {toi}."]}
+      ]
+    },
+    "thuong_lai": {
+      "about": "Thương lái đồng nát quen mua bán với các bà các cô ngoài chợ, nói chuyện với phụ nữ dễ hơn.",
+      "rules": [
+        {"player": "female", "goodwill": 10, "lines": ["{Cau} cần gì? Đồ đồng nát {toi} có đủ, giá mềm thôi."]}
+      ]
+    },
+    "tho_san": {
+      "about": "Thợ săn quen đi rừng với đám đàn ông trong làng nên dễ bắt chuyện với đàn ông; thấy phụ nữ đi rừng một mình thì nể mà dè chừng.",
+      "rules": [
+        {"player": "male", "goodwill": 5},
+        {"player": "female", "persuade": 1, "lines": ["Đi rừng một mình mà còn sống tới giờ, {cau} gan đấy."]}
+      ]
+    },
+    "famous": {
+      "about": "Người nổi tiếng đối xử với ai cũng như nhau.",
+      "rules": []
+    },
+    "nguoi_hoa_dai": {"about": "Đã mất trí, không phân biệt ai với ai.", "rules": []},
+    "hulk_brute": {"about": "Đột biến tới mức chỉ còn bản năng.", "rules": []}
+  }
+}

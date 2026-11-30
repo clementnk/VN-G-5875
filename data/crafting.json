@@ -1,0 +1,296 @@
+{
+  "turns": 6,
+  "max_parts": 5,
+  "forms": [
+    {
+      "id": "melee",
+      "name": "Vũ khí cận chiến",
+      "recipes": [
+        "Dao",
+        "Giáo",
+        "Búa"
+      ],
+      "keywords": [
+        "dao",
+        "kiem",
+        "guom",
+        "giao",
+        "thuong",
+        "mac",
+        "riu",
+        "bua",
+        "gay",
+        "chuy",
+        "dui",
+        "cuoc",
+        "xeng",
+        "roi",
+        "lao",
+        "liem",
+        "phang",
+        "dao gam",
+        "cay gay",
+        "cay giao",
+        "vu khi"
+      ]
+    },
+    {
+      "id": "bow",
+      "name": "Cung nỏ",
+      "recipes": [
+        "Cung",
+        "Ná"
+      ],
+      "keywords": [
+        "cung",
+        "no",
+        "na",
+        "na thun",
+        "ong thoi",
+        "cung ten"
+      ]
+    },
+    {
+      "id": "gun",
+      "name": "Súng tự chế",
+      "recipes": [
+        "Súng lục",
+        "Súng trường"
+      ],
+      "keywords": [
+        "sung",
+        "sung luc",
+        "sung truong",
+        "sung san",
+        "sung hoa cai",
+        "sung kip",
+        "phao"
+      ]
+    },
+    {
+      "id": "explosive",
+      "name": "Vật ném nổ",
+      "recipes": [
+        "Hỏa cầu",
+        "Lựu đạn"
+      ],
+      "keywords": [
+        "bom",
+        "hoa cau",
+        "trai pha",
+        "luu dan",
+        "min",
+        "chai xang",
+        "molotov",
+        "thuoc no",
+        "bom xang",
+        "kip no",
+        "phao no"
+      ]
+    },
+    {
+      "id": "armor",
+      "name": "Áo giáp",
+      "recipes": [
+        "Áo giáp"
+      ],
+      "keywords": [
+        "giap",
+        "ao",
+        "ao giap",
+        "ao khoac",
+        "mu",
+        "non",
+        "giap tay",
+        "bao ho",
+        "ao chong dan"
+      ]
+    },
+    {
+      "id": "shield",
+      "name": "Khiên",
+      "recipes": [
+        "Khiên"
+      ],
+      "keywords": [
+        "khien",
+        "la chan",
+        "tam chan",
+        "moc"
+      ]
+    },
+    {
+      "id": "medicine",
+      "name": "Thuốc chữa thương",
+      "recipes": [
+        "Thuốc đắp",
+        "Băng bó"
+      ],
+      "keywords": [
+        "thuoc",
+        "bang gac",
+        "bang bo",
+        "cao",
+        "thuoc men",
+        "thuoc dap",
+        "thuoc boi",
+        "ruou thuoc"
+      ]
+    },
+    {
+      "id": "food",
+      "name": "Đồ ăn",
+      "recipes": [
+        "Súp",
+        "Thịt nướng"
+      ],
+      "keywords": [
+        "sup",
+        "chao",
+        "thit nuong",
+        "nuong",
+        "kho",
+        "canh",
+        "do an",
+        "banh",
+        "mon an",
+        "lau",
+        "xien"
+      ]
+    },
+    {
+      "id": "chem",
+      "name": "Chem kích thích",
+      "recipes": [
+        "Kích thích bắn",
+        "Kích thích đánh",
+        "Kích thích sức khỏe",
+        "Kích thích nhanh nhẹn",
+        "Kích thích minh mẫn"
+      ],
+      "keywords": [
+        "chich",
+        "kich thich",
+        "thuoc kich thich",
+        "hit",
+        "bot",
+        "tang luc",
+        "ong tiem",
+        "thuoc lac"
+      ]
+    },
+    {
+      "id": "radmed",
+      "name": "Thuốc giải chướng",
+      "recipes": [
+        "Thuốc giải chướng",
+        "Thuốc phòng chướng"
+      ],
+      "keywords": [
+        "chong xa",
+        "thai xa",
+        "khu xa",
+        "giai xa",
+        "thuoc chong xa",
+        "thuoc thai xa",
+        "giai chuong",
+        "phong chuong",
+        "thuoc giai chuong"
+      ]
+    }
+  ],
+  "elements": [
+    {
+      "id": "toxic",
+      "name": "tẩm độc",
+      "keywords": [
+        "doc",
+        "khi doc",
+        "noc",
+        "tam doc"
+      ],
+      "trait": "toxic"
+    },
+    {
+      "id": "fire",
+      "name": "cháy",
+      "keywords": [
+        "lua",
+        "chay",
+        "xang",
+        "hoa"
+      ],
+      "trait": "fuel"
+    },
+    {
+      "id": "heavy",
+      "name": "nặng",
+      "keywords": [
+        "nang",
+        "to",
+        "khong lo",
+        "tri"
+      ],
+      "trait": "heavy"
+    }
+  ],
+  "focus": [
+    {
+      "key": "skill:shoot",
+      "keywords": [
+        "ban",
+        "ngam",
+        "mat",
+        "tinh mat",
+        "xa"
+      ]
+    },
+    {
+      "key": "skill:fight",
+      "keywords": [
+        "danh",
+        "dam",
+        "chem",
+        "hang",
+        "dien cuong"
+      ]
+    },
+    {
+      "key": "attribute:strength",
+      "keywords": [
+        "manh",
+        "suc",
+        "khoe",
+        "luc si"
+      ]
+    },
+    {
+      "key": "attribute:agility",
+      "keywords": [
+        "nhanh",
+        "le",
+        "nhe",
+        "gio"
+      ]
+    },
+    {
+      "key": "attribute:wits",
+      "keywords": [
+        "tinh",
+        "minh man",
+        "thong minh",
+        "nao"
+      ]
+    },
+    {
+      "key": "armor",
+      "keywords": [
+        "cung",
+        "sat",
+        "chiu don",
+        "chong dao",
+        "thep"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "hours_per_hop": {"urban": 3.0, "urban_open": 2.5, "rice": 2.5, "rubber": 3.0, "forest": 4.0, "mountain": 6.0, "mangrove": 4.0, "citadel": 2.5},
+  "variance": 0.15,
+  "rain_delay": 0.3,
+  "night_delay": 0.2,
+  "event_chance": 0.12,
+  "event_per_danger": 0.05,
+  "night_event_mult": 1.5,
+  "find_chance": 0.3,
+  "find_table": "road_find",
+  "fuel_tiles_per_hop": 32,
+  "slow_reasons": ["đường ngập sau trận mưa", "cầu sập, phải lội vòng qua kênh", "một cây cổ thụ đổ chắn ngang đường", "trời tối, phải dò từng bước", "bạn lạc đường một đoạn qua mấy xóm lạ"],
+  "fast_reasons": ["đường thông thoáng hơn bạn nghĩ", "bạn tìm được lối tắt men theo bờ kênh", "trời mát, bước chân nhanh hẳn"],
+  "events": [
+    {"id": "people", "weight": 5, "texts": [
+      "Đang đi qua {region} thì bạn thấy bóng người lấp ló phía trước.",
+      "Có tiếng nói chuyện rì rầm sau lũy tre ở {region}. Bạn dừng lại.",
+      "Khói bếp bốc lên đâu đó gần {region}. Có người."]},
+    {"id": "beasts", "weight": 4, "texts": [
+      "Bụi cây ven đường ở {region} rung lên dù trời lặng gió.",
+      "Bạn có cảm giác có thứ gì đó đang bám theo mình từ lúc vào {region}.",
+      "Một tiếng động lạ vang lên phía trước. Bạn nép vào chỗ khuất."]},
+    {"id": "wreck", "weight": 2, "texts": [
+      "Một cỗ xe bò gãy trục nằm chỏng chơ giữa đường ở {region}, hàng còn vương vãi.",
+      "Bạn bắt gặp một cỗ xe chở hàng bị bỏ lại bên vệ đường ở {region}, trâu đã đi đâu mất."]},
+    {"id": "camp", "weight": 2, "texts": [
+      "Bạn bắt gặp dấu vết một khu trại vừa bị bỏ lại ở {region}. Tro bếp còn ấm.",
+      "Có một chỗ ai đó từng dừng chân ở {region}: mấy cái chum, mảnh chiếu rách, vài thứ vứt lại."]}
+  ]
+}

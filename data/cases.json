@@ -1,0 +1,114 @@
+{
+  "clues_per_case": 3,
+  "clue_radius": [2, 7],
+  "clue_glyph": "◊",
+  "real": {
+    "roles": ["buôn đồng nát", "canh điếm", "lái đò", "bốc thuốc", "thợ rèn", "nhặt ve chai",
+              "bán cháo", "thợ mộc", "dạy chữ", "chạy hàng", "giữ kho", "đi săn"],
+    "names": ["Ba Lực", "Tư Hùng", "Năm Cò", "Sáu Mập", "Bảy Đen", "Út Hiền", "Hai Lúa", "Chín Sẹo", "Mười Thơm",
+              "Tám Lé", "Cô Duyên", "Bé Ngọc", "Chú Tài", "Dì Hạnh", "Anh Khoa", "Ông Lành"],
+    "traits": {
+      "shoes": {"label": "Dấu chân", "values": {
+        "boots": {"suspect": "đi giày da cỡ lớn", "clue": "Trong bùn còn in dấu giày da cỡ lớn, đế giày có đinh."},
+        "sandals": {"suspect": "đi guốc mộc", "clue": "Dấu guốc mộc nhỏ, bước ngắn và vội, dẫn ra phía bờ rào."},
+        "barefoot": {"suspect": "quen đi chân đất", "clue": "Dấu bàn chân trần, ngón cái tõe hẳn ra, kiểu người cả đời đi chân đất."}}},
+      "smell": {"label": "Mùi", "values": {
+        "petrol": {"suspect": "người lúc nào cũng sặc mùi dầu lửa", "clue": "Chỗ này còn vương mùi dầu lửa nồng nặc, mấy giọt dầu loang trên nền."},
+        "fish": {"suspect": "tanh mùi cá khô", "clue": "Mùi cá khô tanh nồng bám trên khung cửa, như ai đó vừa chùi tay vào."},
+        "incense": {"suspect": "thơm mùi nhang trầm", "clue": "Thoang thoảng mùi nhang trầm, lạ lẫm giữa chỗ bừa bộn."}}},
+      "hand": {"label": "Tay", "values": {
+        "left": {"suspect": "thuận tay trái", "clue": "Vết cạy trên ổ khoá nghiêng từ phải sang trái: kẻ cạy thuận tay trái."},
+        "right": {"suspect": "thuận tay phải", "clue": "Vết dao cứa trên sợi dây chéo từ trái sang phải: kẻ ra tay thuận tay phải."},
+        "maimed": {"suspect": "cụt một ngón tay", "clue": "Dấu tay in trên lớp bụi chỉ có bốn ngón."}}},
+      "mark": {"label": "Dấu vết trên người", "values": {
+        "tattoo": {"suspect": "xăm hình con rồng trên cánh tay", "clue": "Nhân chứng nhớ kẻ lạ vén tay áo, lộ nửa hình xăm con rồng."},
+        "scar": {"suspect": "có vết sẹo dài trên má", "clue": "Nhân chứng chỉ nhớ thoáng thấy một vết sẹo dài vắt ngang má kẻ lạ."},
+        "glasses": {"suspect": "đeo kính lão gọng đồi mồi", "clue": "Một mảnh tròng kính vỡ, gọng đồi mồi, rơi dưới bậc thềm."}}},
+      "carry": {"label": "Đồ mang theo", "values": {
+        "rope": {"suspect": "luôn đeo cuộn dây gai bên hông", "clue": "Một đoạn dây gai bị cắt, buộc kiểu thắt nút của dân chài."},
+        "pipe": {"suspect": "hút thuốc lào bằng điếu cày", "clue": "Tàn thuốc lào còn ấm rơi vãi, đúng loại vê bằng tay."},
+        "radio": {"suspect": "kè kè cái ống điếu bằng đồng", "clue": "Một mẩu tàn thuốc rê còn vương trong khe cửa, đúng loại hút bằng ống điếu."}}}
+    },
+    "scenarios": [
+      {"id": "water_filter", "title": "Ai lấy trộm trâu ở {region}?", "place": "chuồng trâu đầu làng",
+       "text": "Đôi trâu cày của nhà ông Cả ở {region} biến mất trong đêm, mùa cày tới nơi rồi. Tới {place}, tìm {n} manh mối rồi chỉ ra thủ phạm trong số những người bị nghi."},
+      {"id": "poisoned_well", "title": "Giếng nước bị đầu độc ở {region}", "place": "giếng làng",
+       "text": "Ba người uống nước giếng ở {region} rồi lên cơn co giật. Có kẻ đã đổ thứ gì xuống {place}. Tìm {n} manh mối để biết là ai."},
+      {"id": "missing_guard", "title": "Người gác kho mất tích ở {region}", "place": "kho lương thực",
+       "text": "Anh gác kho ở {region} biến mất, cửa {place} bị cạy, bao gạo vương vãi. Tìm {n} manh mối và chỉ mặt kẻ có dính líu."},
+      {"id": "market_fire", "title": "Vụ cháy chợ đêm ở {region}", "place": "chợ đêm",
+       "text": "Lửa thiêu rụi nửa {place} ở {region}. Người ta nói có kẻ cố tình châm lửa. Tìm {n} manh mối để biết ai đứng sau."},
+      {"id": "battery_theft", "title": "Mất trộm ở đình {region}", "place": "hậu cung đình làng",
+       "text": "Bộ đồ thờ bằng đồng cất ở {place} tại {region} không cánh mà bay ngay trước ngày hội. Tìm {n} manh mối và chỉ ra kẻ trộm."},
+      {"id": "ferry_murder", "title": "Án mạng ở bến đò {region}", "place": "bến đò",
+       "text": "Sáng nay người ta vớt được xác ông chủ đò ở {place} {region}, sau gáy có vết đánh. Tìm {n} manh mối, rồi chỉ ra hung thủ."}
+    ],
+    "suspects": 4,
+    "right": "Bạn trình bày từng manh mối. {name} tái mặt, rồi cúi đầu nhận tội. Người dân thở phào.",
+    "wrong": "Bạn chỉ vào {name}. Đám đông lôi người đó đi. Mấy ngày sau, chuyện cũ lặp lại: bạn đã buộc tội nhầm người."
+  },
+  "spirit": {
+    "signs": {
+      "wet": "Sàn nhà ướt sũng những vệt chân dù trời không mưa. Mùi bùn tanh xộc lên tận óc.",
+      "cold": "Chỗ này lạnh buốt bất thường, hơi thở bạn phả ra thành khói giữa trời nóng.",
+      "whisper": "Có tiếng thì thầm sát bên tai, gọi đúng tên bạn. Quay lại thì không có ai.",
+      "toys": "Mấy món đồ chơi trẻ con xếp thành hàng ngay ngắn trên nền bụi, như vừa có đứa nhỏ ngồi chơi.",
+      "laugh": "Tiếng cười khúc khích của trẻ con vang lên từ góc tối, rồi tắt ngấm.",
+      "grave": "Một nấm mộ gần đó bị đào bới từ bên trong, đất hất văng ra ngoài.",
+      "stench": "Mùi tử khí đặc quánh, ngọt lợ, bám vào quần áo không sao giũ được.",
+      "scratch": "Trên vách có những vết cào sâu, năm vệt song song, quá dài để là móng người.",
+      "blood": "Một vệt máu trên tường vẫn đỏ tươi và ướt, dù căn nhà đã bỏ hoang nhiều năm.",
+      "flicker": "Ngọn đuốc của bạn chập chờn rồi tắt phụt mỗi lần bạn bước tới chỗ này."
+    },
+    "sign_names": {"wet": "vệt chân ướt, mùi bùn", "cold": "lạnh buốt bất thường", "whisper": "tiếng thì thầm gọi tên",
+                   "toys": "đồ chơi bị xếp lại", "laugh": "tiếng trẻ con cười", "grave": "mộ bị đào từ trong",
+                   "stench": "mùi tử khí", "scratch": "vết cào dài trên vách", "blood": "vệt máu không khô",
+                   "flicker": "đèn chập chờn, tắt phụt"},
+    "types": {
+      "ma_da": {"name": "Ma da", "about": "oan hồn người chết đuối, rình kéo chân người xuống nước để thế mạng",
+                "signs": ["wet", "cold", "whisper"], "item": "nhang_sieu_do",
+                "finale": "Bạn cắm nhang xuống mép nước, khấn cho người chết đuối được siêu thoát. Mặt nước sôi lên ùng ục, một bàn tay trắng bệch vươn khỏi mặt kênh... rồi chìm hẳn. Gió lặng. Từ đêm đó không ai nghe tiếng gọi dưới kênh nữa."},
+      "vong_nhi": {"name": "Vong nhi", "about": "vong hồn đứa trẻ chết oan, quanh quẩn tìm người chơi cùng",
+                   "signs": ["laugh", "cold", "scratch"], "item": "hoa_dang",
+                   "finale": "Bạn thắp ngọn hoa đăng, đặt giữa những món đồ chơi. Tiếng cười khúc khích vang lên lần cuối, nhỏ dần như đứa trẻ chạy ra xa. Ngọn lửa cháy tới sáng rồi mới tắt."},
+      "quy_nhap_trang": {"name": "Quỷ nhập tràng", "about": "xác chết bị tà khí nhập vào, đứng dậy đi lại",
+                         "signs": ["wet", "scratch", "blood"], "item": "gao_muoi",
+                         "finale": "Bạn rải gạo muối thành vòng quanh nấm mộ. Từ dưới đất vọng lên tiếng gào khàn đặc, rồi tiếng cào cấu yếu dần... và im bặt. Đất mộ sụp xuống, phẳng lì."},
+      "oan_hon": {"name": "Oan hồn", "about": "hồn người bị giết hại, ám chỗ mình chết để đòi công bằng",
+                  "signs": ["blood", "whisper", "laugh"], "item": "bua_tran_yem",
+                  "finale": "Bạn dán lá bùa lên vệt máu. Ngọn đuốc bừng sáng trở lại. Trong một thoáng bạn thấy rõ một người đứng đó, gật đầu với bạn, rồi tan vào bóng tối. Vệt máu khô lại thành màu nâu cũ."}
+    },
+    "scenarios": [
+      {"id": "canal_call", "title": "Tiếng gọi dưới kênh {region}", "place": "bến nước cũ", "types": ["ma_da", "oan_hon"],
+       "text": "Ba người đã mất tích gần {place} ở {region}. Ai đi ngang ban đêm đều nghe có người gọi tên mình từ dưới nước. Tìm {n} dấu hiệu để biết đó là thứ gì, chế đồ trừ tà, rồi tới đó lúc đêm xuống."},
+      {"id": "empty_school", "title": "Trường làng bỏ hoang ở {region}", "place": "gian học cuối dãy", "types": ["vong_nhi", "oan_hon"],
+       "text": "Người qua đường thề đã nghe tiếng trẻ con đọc bài trong {place} của ngôi trường bỏ hoang ở {region}, lúc nửa đêm. Tìm {n} dấu hiệu, chế đồ trừ tà, rồi quay lại khi trời tối."},
+      {"id": "walking_dead", "title": "Người chết đi lại ở {region}", "place": "nghĩa địa", "types": ["quy_nhap_trang", "ma_da"],
+       "text": "Dân quanh {place} ở {region} kể thấy một người chết từ tuần trước lững thững đi giữa đêm. Tìm {n} dấu hiệu, chế đồ trừ tà, rồi tới đó lúc đêm xuống."},
+      {"id": "white_ward", "title": "Bóng áo trắng ở nhà thương {region}", "place": "gian bệnh cuối dãy", "types": ["oan_hon", "vong_nhi"],
+       "text": "Từ khi nhà thương làm phúc ở {region} bỏ hoang, đêm nào cũng có bóng áo trắng đứng ở cửa sổ {place}. Tìm {n} dấu hiệu, chế đồ trừ tà, rồi quay lại khi trời tối."},
+      {"id": "shrine_scratch", "title": "Miếu hoang ở {region}", "place": "miếu thờ bên đường", "types": ["quy_nhap_trang", "vong_nhi"],
+       "text": "Từ {place} ở {region} vọng ra tiếng cào cấu suốt đêm, chó trong xóm tru không ngớt. Tìm {n} dấu hiệu, chế đồ trừ tà, rồi tới đó lúc đêm xuống."}
+    ],
+    "creepy": [
+      "Có tiếng bước chân lép nhép ngay sau lưng bạn. Bạn quay lại: không có ai.",
+      "Một luồng khí lạnh lướt qua gáy. Lông tay bạn dựng đứng.",
+      "Xa xa có tiếng ai đó khóc thút thít, rồi im bặt.",
+      "Bóng của bạn trên vách hình như cử động chậm hơn bạn một nhịp.",
+      "Có tiếng gõ cộc... cộc... cộc, đều đều như gõ mõ, từ phía {place}.",
+      "Ngọn đuốc chập chờn. Trong một thoáng bạn thấy một gương mặt trắng bệch nhìn mình từ bóng tối.",
+      "Gió thổi mà lá không lay. Cả xóm im phăng phắc, không một tiếng côn trùng.",
+      "Bạn nghe rõ tiếng ai đó gọi tên mình, giọng giống hệt người thân đã khuất."
+    ],
+    "day": "Giữa ban ngày, {place} im ắng lạ thường. Thứ trú ở đây chỉ hiện về khi đêm xuống.",
+    "wrong": "Bạn dùng {item}. Không có gì xảy ra... rồi một tràng cười rợn óc vang lên ngay sau gáy bạn. Thứ này không sợ {item}.",
+    "no_item": "Bạn không có đồ trừ tà nào. Mở hồ sơ điều tra để xem sổ tay, rồi chế đồ ở bảng chế tạo.",
+    "lore_title": "Sổ tay của bà đồng"
+  },
+  "rituals": [
+    {"item": "nhang_sieu_do", "needs": {"nhang": 2, "thao_moc": 1}, "turns": 3},
+    {"item": "hoa_dang", "needs": {"nen": 1, "giay_vang_ma": 1}, "turns": 3},
+    {"item": "gao_muoi", "needs": {"gao": 1, "muoi_hot": 1}, "turns": 2},
+    {"item": "bua_tran_yem", "needs": {"giay_vang_ma": 2, "diem_tieu": 1}, "turns": 4}
+  ]
+}

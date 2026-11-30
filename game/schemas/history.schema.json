@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "war_name",
+    "war_year",
+    "min_years",
+    "max_years",
+    "founding_window",
+    "initial_factions",
+    "max_factions",
+    "hostile_below",
+    "faction_kinds",
+    "name_words",
+    "surnames",
+    "given_names",
+    "relics",
+    "clues",
+    "diseases",
+    "causes",
+    "events",
+    "story"
+  ],
+  "properties": {
+    "historical_factions": {
+      "type": "array", "description": "Phe có thật (timeline.py). start = có từ trước 1858",
+      "items": {"type": "object", "additionalProperties": false, "required": ["id", "name", "kind", "home", "strength"],
+        "properties": {"id": {"type": "string", "pattern": "^h_[a-z0-9_]+$"}, "name": {"type": "string"}, "kind": {"type": "string"},
+                       "home": {"type": "string"}, "leader": {"type": "string"}, "strength": {"type": "integer", "minimum": 1},
+                       "start": {"type": "boolean"}, "regions": {"type": "array", "items": {"type": "string"}}}}
+    },
+    "relations": {"type": "array", "items": {"type": "array", "minItems": 3, "maxItems": 3}},
+    "timeline": {
+      "type": "array", "description": "Sự kiện lịch sử theo ngày (timeline.py)",
+      "items": {"type": "object", "additionalProperties": false, "required": ["date", "id", "text", "big", "effects"],
+        "properties": {"date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "id": {"type": "string"},
+                       "text": {"type": "string"}, "big": {"type": "boolean"}, "after": {"type": "string"},
+                       "effects": {"type": "array", "items": {"type": "object"}},
+                       "resist": {"type": "object", "additionalProperties": false,
+                                  "required": ["faction", "strength", "reputation", "aided", "alt"],
+                                  "properties": {"faction": {"type": "string"}, "strength": {"type": "integer"},
+                                                 "reputation": {"type": "integer"}, "aided": {"type": "integer"},
+                                                 "alt": {"type": "string"}}}}}
+    },
+    "war_name": {
+      "type": "string"
+    },
+    "war_year": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 3000
+    },
+    "min_years": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_years": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "founding_window": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "initial_factions": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "max_factions": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 30
+    },
+    "hostile_below": {
+      "type": "integer"
+    },
+    "faction_kinds": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "prefixes",
+          "attitude",
+          "aggression",
+          "members"
+        ],
+        "properties": {
+          "historical_only": {"type": "boolean", "description": "chỉ có ở phe có thật (timeline), không tự sinh"},
+          "words": {"type": "string", "description": "danh sách chữ ghép sau tiền tố (mặc định name_words; gia tộc: surnames)"},
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefixes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "attitude": {
+            "type": "integer",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "aggression": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "members": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "name_words": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "surnames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "given_names": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "relics": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "clues": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "diseases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "causes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "events": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "required": [
+        "war",
+        "found",
+        "found_late",
+        "war_start",
+        "battle",
+        "destroyed",
+        "peace",
+        "alliance",
+        "leader_dies",
+        "relic_found",
+        "relic_lost",
+        "plague",
+        "expand",
+        "storm"
+      ]
+    },
+    "story": {
+      "type": "object"
+    },
+    "politics": {
+      "type": "object",
+      "required": ["every_days", "events", "exile"]
+    }
+  }
+}
