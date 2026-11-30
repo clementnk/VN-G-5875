@@ -98,15 +98,25 @@ def _hound_next_to(s, d=2):
 
 
 def test_combat_floating_bar_and_attack(tmp_path):
+    from game import companions as comp_mod
     s = world()
     s.player.character.immortal = True
+    # Không có hộ vệ: không thể tự tấn công
     _hound_next_to(s, 1)
     a = app_for(s, tmp_path)
     labels = a.labels()
     assert "Thủ thế, chờ một lượt" in labels and "Bỏ chạy sang khu khác" in labels
-    verb = "Bắn" if "Bắn" in labels else "Đánh"
+    assert "Đánh" not in labels and "Bắn" not in labels and "Nhắm…" not in labels
+    assert not areas.command_attack(s, areas.foes(s)[0])
+    # Có hộ vệ: ra lệnh hộ vệ tấn công!
+    guard = s._make_enemy("scavver", s.player.x, s.player.y)
+    s.allies.append(guard)
+    guard.companion = True
+    s.make_companion(guard)
+    comp_mod._equip_for_role(s, guard, 1, 0)
+    a.frame()
     turn = s.turn
-    assert a.click_label(verb)
+    assert a.click_label("Ra lệnh hộ vệ đánh")
     assert s.turn == turn + 1
 
 
@@ -116,13 +126,18 @@ def test_attacking_neutral_via_person_modal_asks_first(tmp_path):
     camp = camps.here(s)
     resident = next(e for e in camps.members(s, camp) if e.role != camps.GUARD)
     areas.enter(s, areas.at(s, resident.pos).index)
+    # Cấp 1 hộ vệ để nút "Ra lệnh đánh" sáng và hỏi xác nhận trước khi đánh người trung lập
+    guard = s._make_enemy("scavver", s.player.x, s.player.y)
+    s.allies.append(guard)
+    guard.companion = True
+    s.make_companion(guard)
     a = app_for(s, tmp_path)
     if areas.in_combat(s):
         pytest.skip("có kẻ địch chen vào")
     a.modal(modals.person(resident))
     a.frame()
     turn = s.turn
-    assert a.click_label("Tấn công")
+    assert a.click_label("Ra lệnh đánh")
     assert s.turn == turn and "Thôi" in a.labels()
     a.click_label("Thôi")
     assert len(a.modals) == 1 and s.turn == turn

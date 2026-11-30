@@ -455,6 +455,40 @@ def scout(state) -> bool:
 
 # --- đánh nhau -----------------------------------------------------------------------------
 
+def command_attack(state, actor) -> bool:
+    """Cơ chế Kingdom Two Crowns: người chơi KHÔNG tự đánh, mà ra lệnh cho đoàn hộ vệ tấn công `actor`."""
+    if actor is None or not actor.active:
+        return False
+    guards = state.companions()
+    if not guards:
+        state.log("Bạn không thể tự tấn công! Hãy thuê hộ vệ trong làng để bảo vệ và chiến đấu thay bạn.")
+        return False
+    was_neutral = not state.hostile(actor) and not actor.is_player and actor not in state.allies
+    if was_neutral:
+        from game import camps as camps_mod, rumors as rumors_mod
+        if rumors_mod.is_person(actor) and not actor.sized_up:
+            rumors_mod.deed(state, "attack_neutral", victim=actor)
+        if actor.camp:
+            camps_mod.on_member_attacked(state, state.player, actor)
+        if actor.faction:
+            state.change_reputation(actor.faction, -40, f"hộ vệ của bạn tấn công {actor.name}")
+        state.provoke(actor)
+    state.target = actor
+    # Bảo đảm mọi hộ vệ đang đi theo / phòng thủ đều nhắm vào mục tiêu trong lượt này
+    prev_orders = []
+    for g in guards:
+        if g.mind is not None and not g.mind.fleeing and g.mind.order in ("follow", "defend"):
+            prev_orders.append((g, g.mind.order))
+            g.mind.order = "attack"
+    state.log(f"Bạn ra lệnh cho {len(guards)} hộ vệ tập kích {actor.name}!")
+    try:
+        return state.command("wait")
+    finally:
+        for g, old in prev_orders:
+            if g.mind is not None and g.mind.order == "attack":
+                g.mind.order = old
+
+
 def strike(state, actor, part: str | None = None, throw: bool = False) -> bool:
     """Đánh / bắn / ném vào `actor`. Chưa với tới thì áp sát một bước (tốn lượt)."""
     if not actor.active:

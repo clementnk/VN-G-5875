@@ -180,43 +180,45 @@ def do_talk(app, e) -> None:
 
 
 def attack_btns(app, e, short: bool = False) -> list[Btn]:
-    """Nút đánh một người: đánh thường, nhắm bộ phận, ném. Người trung lập phải xác nhận."""
+    """Cơ chế Kingdom Two Crowns: người chơi KHÔNG tự đánh, chỉ ra lệnh cho hộ vệ tấn công."""
     from game.ui import modals
     st = app.state
     hostile = st.hostile(e)
-    held = st.player.character.weapon
-    ranged = held is not None and held.range != "melee" and st.ammo_left(st.player) > 0
-    verb = ("Bắn" if ranged else "Đánh") if hostile else "Tấn công"
+    guards = st.companions()
+    verb = "Ra lệnh hộ vệ đánh" if hostile else "Ra lệnh đánh"
 
-    def hit(part=None, throw=False):
+    def order_hit():
         if hostile:
-            return app.act(lambda: areas.strike(st, e, part, throw))
-        return lambda: app.modal(modals.confirm_attack(e, part, throw))
-    out = [Btn(verb, hit(), kind="danger" if hostile else "")]
-    if not short:
-        out.append(Btn("Nhắm…", lambda: app.modal(modals.aim(e))))
-        if held is not None and held.id != "fists":
-            out.append(Btn("Ném " + held.name.lower(), hit(throw=True)))
-    return out
+            return app.act(lambda: areas.command_attack(st, e))
+        return lambda: app.modal(modals.confirm_attack(e))
+
+    return [Btn(verb, order_hit(), bool(guards), "" if guards else "Cần thuê hộ vệ mới tấn công được",
+                kind="danger" if hostile else "")]
 
 
 def person_btns(app, e) -> list[Btn]:
+    from game import companions as comp
     from game.ui import modals
     st = app.state
     btns = []
     if e.dying:
         btns.append(Btn("Cứu", app.act(lambda: areas.approach(st, e.pos, 1) and st.command("spare", e.pos)),
                         kind="primary"))
-        btns.append(Btn("Kết liễu", app.act(lambda: areas.approach(st, e.pos, 1) and st.command("execute", e.pos)),
-                        kind="danger"))
         return btns
     if e in st.allies:
         if e.companion:
-            btns.append(Btn("Ra lệnh, đưa đồ", lambda: app.go("team")))
+            btns.append(Btn("Nâng cấp & Ra lệnh", lambda: app.go("team")))
         return btns
+    if comp.can_hire_guard(st, e):
+        cost = comp.hire_cost(st, e)
+        limit = st.data.settlements["max_companions"]
+        ok = len(st.companions()) < limit and st.scrap >= cost
+        note = "" if ok else (f"Đã đủ {limit} hộ vệ" if len(st.companions()) >= limit else f"Cần {cost} quan")
+        btns.append(Btn(f"Thuê hộ vệ ({cost} quan)", app.act(lambda e=e: st.command("hire", e)),
+                        ok, note, kind="primary" if ok else ""))
     if can_talk(st, e):
         btns.append(Btn(talk_label(st, e), app.act(lambda: do_talk(app, e)),
-                        kind="primary" if not st.hostile(e) else ""))
+                        kind="primary" if (not st.hostile(e) and not comp.can_hire_guard(st, e)) else ""))
     btns += attack_btns(app, e, short=True)
     btns.append(Btn("Chi tiết", lambda: app.modal(modals.person(e))))
     return btns
@@ -245,14 +247,13 @@ def people_blocks(app, here) -> list:
 def combat_blocks(app) -> list:
     st = app.state
     foes = areas.foes(st)
-    c = st.player.character
-    out = [H("Giao tranh!", "bad", "h2", note=f"{len(foes)} kẻ địch · mỗi việc tốn một lượt, kẻ địch cũng ra tay")]
-    held = c.active_weapon()
-    ammo = ""
-    if c.weapon is not None and c.weapon.ammo and c.weapon.ammo != "self":
-        ammo = f", còn {st.ammo_left(st.player)} viên"
-    out.append(P(f"Bạn cầm {held.name}{ammo}. Đang nhắm vào: {_part_name(st)}."
-                 + (" Tự push khi trượt: bật." if st.auto_push else ""), "muted"))
+    guards = st.companions()
+    out = [H("Giao tranh!", "bad", "h2", note=f"{len(foes)} kẻ địch · {len(guards)} hộ vệ đang bảo vệ bạn")]
+    if guards:
+        g_txt = ", ".join(f"{g.name} ({g.character.health}/{g.character.health_max} HP)" for g in guards)
+        out.append(P(f"Bạn chỉ huy từ phía sau — hộ vệ sẽ chiến đấu thay bạn: {g_txt}.", "good"))
+    else:
+        out.append(P("Bạn chưa có hộ vệ nào! Không thể tự tấn công — hãy bỏ chạy hoặc thuyết phục kẻ địch.", "bad"))
     for e in foes:
         tag, col = person_tag(st, e)
         btns = attack_btns(app, e)

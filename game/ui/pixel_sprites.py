@@ -324,10 +324,32 @@ class PixelAtlas:
             hat = "crown" if year < 1910 else "pith"
             aura = "gold"
         elif companion:
-            tunic = (PAL["teal"], PAL["teal_h"], PAL["teal_s"])
-            cloak = PAL["teal_s"]
-            hat = "non_la" if year < 1945 else "pith"
-            aura = "good"
+            from game import companions as comp_mod
+            tier = comp_mod.tier_of(actor)
+            if tier >= 4:
+                # Bậc IV: Hộ vệ Tinh nhuệ — giáp đỏ-vàng hoàng gia, áo choàng vàng, mũ sắt/miện, hào quang vàng
+                tunic = (PAL["crimson"], PAL["crimson_h"], PAL["crimson_s"])
+                cloak = PAL["gold"]
+                hat = "helmet" if year < 1945 else "pith"
+                aura = "gold"
+            elif tier == 3:
+                # Bậc III: Đội trưởng — áo chàm sáng, áo choàng đỏ, mũ sắt/cối chỉ huy
+                tunic = (PAL["indigo"], PAL["indigo_h"], PAL["indigo_s"])
+                cloak = PAL["crimson"]
+                hat = "helmet" if year < 1945 else "pith"
+                aura = "good"
+            elif tier == 2:
+                # Bậc II: Vệ sĩ — áo xanh ngọc có áo choàng đậm
+                tunic = (PAL["teal"], PAL["teal_h"], PAL["teal_s"])
+                cloak = PAL["indigo_s"]
+                hat = "non_la" if year < 1945 else "pith"
+                aura = "good"
+            else:
+                # Bậc I: Dân binh mới thuê
+                tunic = (PAL["teal_s"], PAL["teal"], PAL["indigo_s"])
+                cloak = None
+                hat = "non_la" if year < 1945 else "pith"
+                aura = "good"
         elif role == camps.MERCHANT:
             tunic = (PAL["gold_s"], PAL["gold"], PAL["brown_s"])
             cloak = PAL["brown"]
@@ -376,7 +398,9 @@ class PixelAtlas:
 
         wpn = c.weapon
         wkind = "none"
-        if wpn is not None and wpn.id != "fists" and wpn.usable:
+        # Cơ chế Kingdom Two Crowns: nhân vật chính là người chỉ huy (không cầm vũ khí tự đánh),
+        # còn hộ vệ / NPC cầm vũ khí thực tế theo cấp nâng cấp của họ!
+        if not actor.is_player and wpn is not None and wpn.id != "fists" and wpn.usable:
             if wpn.category == "ballistic":
                 wkind = "pistol" if ("luc" in wpn.id or wpn.range == "near") else "rifle"
             elif "no" in wpn.id or "cung" in wpn.id:
@@ -386,7 +410,7 @@ class PixelAtlas:
             else:
                 wkind = "blade"
 
-        shield = c.shield is not None and c.shield.usable
+        shield = (not actor.is_player) and c.shield is not None and c.shield.usable
         return ActorStyle("human", tunic[0], tunic[1], tunic[2], pants, cloak, hair_col, hat, female, wkind, shield, aura)
 
     # --- TẠO HÌNH NHÂN VẬT PHONG CÁCH NOT TONIGHT (28×44, cao thanh mảnh, 8 nhịp mượt) -----

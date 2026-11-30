@@ -64,6 +64,42 @@ class Mind:
     scavenge_target: tuple[int, int] | None = None
     scavenge_progress: int = 0
     managed: int = 0
+    tier: int = 1
+    role_class: str = "vanguard"     # "vanguard" (cận chiến) | "marksman" (xạ thủ)
+    upgrades: dict[str, int] = field(default_factory=dict)   # combat / vitality / morale (0..5)
+
+
+TIER_NAMES = {
+    1: "Dân binh",
+    2: "Vệ sĩ",
+    3: "Đội trưởng",
+    4: "Hộ vệ Tinh nhuệ",
+}
+ROLE_CLASS_NAMES = {
+    "vanguard": "Cận chiến",
+    "marksman": "Xạ thủ",
+}
+UPGRADE_INFO = {
+    "combat": {
+        "name": "Huấn luyện Võ nghệ & Vũ khí",
+        "costs": (12, 20, 32, 48, 68),
+        "desc": "+1 kỹ năng đánh/bắn, tăng chỉ số & rèn vũ khí mạnh hơn",
+    },
+    "vitality": {
+        "name": "Rèn Giáp & Thể lực",
+        "costs": (12, 20, 32, 48, 68),
+        "desc": "+2 Máu tối đa, hồi máu & trang bị giáp/khiên chắc hơn",
+    },
+    "morale": {
+        "name": "Trui rèn Bản lĩnh",
+        "costs": (10, 16, 26, 40, 56),
+        "desc": "+12 Can đảm (khó hoảng chạy), +10 Thiện cảm & +1 Resolve",
+    },
+}
+PROMOTE_COSTS = {2: 24, 3: 44, 4: 72}   # Bậc 1->2, 2->3, 3->4
+PROMOTE_REQ_UPGRADES = {2: 2, 3: 5, 4: 9}
+HEAL_COST = 6
+SWITCH_ROLE_COST = 8
 
 
 def cfg(state) -> dict:
@@ -152,10 +188,13 @@ def leave(state, a) -> None:
 
 
 def attack_bonus(state, a) -> int:
-    """Chỉ huy của người chơi và lòng trung thành cộng xúc xắc khi đồng đội đánh."""
+    """Chỉ huy của người chơi, lòng trung thành và cấp bậc hộ vệ cộng xúc xắc khi đánh."""
     bonus = state.skill("lead") // int(state.fx("lead_dice_per"))
-    if a.mind is not None and a.mind.loyal:
-        bonus += 1
+    if a.mind is not None:
+        if a.mind.loyal:
+            bonus += 1
+        tier = getattr(a.mind, "tier", 1)
+        bonus += max(0, tier - 1)
     return bonus
 
 
@@ -211,9 +250,30 @@ def turn(state, a) -> bool:
         return _hunt(state, a, state.target)
     if m.order == "defend":
         near = [e for e in state.enemies if e.active and state.hostile(e)
-                and (distance(e.pos, state.player.pos) <= 3 or distance(e.pos, a.pos) <= 2)]
-        return _attack_list(state, a, near)
+                and (distance(e.pos, state.player.pos) <= 5 or distance(e.pos, a.pos) <= 4)]
+        if _attack_list(state, a, near):
+            return True
+        if near:
+            # Áp sát bảo vệ người chơi thay vì đứng im nhìn kẻ địch lao vào
+            closest = min(near, key=lambda e: distance(e.pos, state.player.pos))
+            if distance(a.pos, state.player.pos) <= 4:
+                return _hunt(state, a, closest)
+        return False
+    if m.order == "aggressive":
+        foes = [e for e in state.enemies if e.active and state.hostile(e) and e.pos in state.visible]
+        if foes:
+            closest = min(foes, key=lambda e: distance(e.pos, a.pos))
+            return _hunt(state, a, closest)
     acted = state._companion_attack(a)
+    if not acted and state._target_valid() and state.hostile(state.target):
+        if distance(state.target.pos, state.player.pos) <= 6:
+            return _hunt(state, a, state.target)
+    if not acted:
+        foes = [e for e in state.enemies if e.active and state.hostile(e)
+                and (e.pos in state.visible or e.last_seen_player is not None)
+                and distance(e.pos, state.player.pos) <= 4]
+        if foes:
+            return _hunt(state, a, min(foes, key=lambda e: distance(e.pos, a.pos)))
     if not acted and not state.visible_enemies():
         manage(state, a)
     return acted
@@ -543,3 +603,326 @@ def drop_belongings(state, a) -> None:
         if n > 0:
             pile.items[Supply.from_def(state.item_def(iid))] += n
     m.inventory, m.supplies, m.scrap = [], Counter(), 0
+
+
+# --- thuê hộ vệ & nâng cấp kiểu Kingdom Two Crowns -------------------------------------------
+
+def _ensure_mind_fields(m: Mind) -> None:
+    """Bảo đảm file lưu cũ vẫn có đủ trường tier / role_class / upgrades."""
+    if not hasattr(m, "tier"):
+        m.tier = 1
+    if not hasattr(m, "role_class"):
+        m.role_class = "vanguard"
+    if not hasattr(m, "upgrades") or m.upgrades is None:
+        m.upgrades = {}
+
+
+def tier_of(a) -> int:
+    m = getattr(a, "mind", None)
+    return getattr(m, "tier", 1) if m is not None else 1
+
+
+def tier_name(a) -> str:
+    return TIER_NAMES.get(tier_of(a), f"Bậc {tier_of(a)}")
+
+
+def role_class_of(a) -> str:
+    m = getattr(a, "mind", None)
+    return getattr(m, "role_class", "vanguard") if m is not None else "vanguard"
+
+
+def upgrade_level(a, kind: str) -> int:
+    m = getattr(a, "mind", None)
+    if m is None:
+        return 0
+    _ensure_mind_fields(m)
+    return int(m.upgrades.get(kind, 0))
+
+
+def total_upgrades(a) -> int:
+    m = getattr(a, "mind", None)
+    if m is None:
+        return 0
+    _ensure_mind_fields(m)
+    return sum(int(v) for v in m.upgrades.values())
+
+
+def can_hire_guard(state, actor) -> bool:
+    """Kiểm tra một NPC có thể thuê làm hộ vệ đi theo bảo vệ người chơi hay không."""
+    from game import camps, tavern
+    from game.rumors import is_person
+    if actor is None or not actor.active or actor.dying:
+        return False
+    if actor.is_player or actor in state.allies or state.hostile(actor):
+        return False
+    if not is_person(actor):
+        return False
+    if getattr(actor, "famous", "") or getattr(actor, "quest", ""):
+        return False
+    if getattr(actor, "role", "") in (camps.MERCHANT, camps.TAVERN) or tavern.is_staff(actor):
+        return False
+    return True
+
+
+def hire_cost(state, actor) -> int:
+    """Phí thuê hộ vệ (quan tiền): tùy sức mạnh/trang bị, được giảm nhờ Thuyết phục & Chỉ huy."""
+    c = actor.character
+    power = sum(c.attributes.values()) + c.skill_level("fight") * 2 + c.skill_level("shoot") * 2
+    base = 10 + max(0, (power - 10) * 2)
+    if getattr(actor, "role", "") == "guard":
+        base += 4
+    disc = min(0.35, state.skill("persuade") * 0.05 + state.skill("lead") * 0.05)
+    return max(6, int(round(base * (1.0 - disc))))
+
+
+def _equip_for_role(state, a, tier: int, combat_lv: int) -> str:
+    """Trang bị vũ khí theo chuyên môn (Cận chiến / Xạ thủ), bậc nâng cấp và thời kỳ."""
+    from dataclasses import replace
+    from game import eras
+    year = eras.current_year(state.data)
+    role = role_class_of(a)
+    level = min(5, combat_lv + max(0, tier - 1))
+    if role == "marksman":
+        if year >= 1958:
+            chain = ("cung_ten", "no_than", "sung_carbine_m1", "sung_sks", "sung_ak47", "sung_ak47")
+        elif year >= 1945:
+            chain = ("cung_ten", "no_than", "sung_kip", "sung_mas36", "sung_mat49", "sung_carbine_m1")
+        elif year >= 1886:
+            chain = ("cung_ten", "no_than", "sung_kip", "sung_gras", "sung_lebel", "sung_lebel")
+        else:
+            chain = ("cung_ten", "no_than", "sung_kip", "sung_minie", "sung_chassepot", "sung_chassepot")
+    else:
+        chain = ("dao_gam", "giao", "ma_tau", "kiem", "kiem", "bua_ta")
+    wid = chain[min(level, len(chain) - 1)]
+    if wid not in state.data.weapons:
+        wid = "ma_tau" if role == "vanguard" else "cung_ten"
+    w = Weapon.from_data(state.data, wid)
+    # Bậc cao rèn tinh xảo thêm chỉ số vũ khí
+    extra_bonus = max(0, (combat_lv + tier - 4) // 2)
+    extra_dmg = 1 if tier >= 4 else 0
+    if extra_bonus or extra_dmg:
+        w = replace(w, max_rating=w.max_rating + extra_bonus, rating=w.rating + extra_bonus,
+                    damage=w.damage + extra_dmg, name=f"{w.name} +{extra_bonus + extra_dmg}")
+    a.character.weapon = w
+    if w.ammo and w.ammo != "self" and w.ammo in state.data.items:
+        a.ammo = max(a.ammo, 24)
+        a.mind.supplies[w.ammo] = max(a.mind.supplies.get(w.ammo, 0), 24)
+    return w.name
+
+
+def _equip_armor_for_level(state, a, vit_lv: int, tier: int) -> str:
+    """Trang bị giáp & khiên theo cấp Thể lực và bậc hộ vệ."""
+    from dataclasses import replace
+    from game import eras
+    year = eras.current_year(state.data)
+    lv = vit_lv + max(0, tier - 1)
+    if lv >= 4:
+        aid = "mu_sat_giap" if year >= 1940 else "giap_tran"
+    elif lv >= 2:
+        aid = "ao_tran_thu" if year >= 1946 else "ao_da_trau"
+    else:
+        aid = "ao_toi"
+    if aid not in state.data.armor:
+        aid = "ao_da_trau"
+    arm = Armor.from_data(state.data, aid)
+    if lv >= 6:
+        arm = replace(arm, max_rating=arm.max_rating + 1, rating=arm.rating + 1,
+                      name=f"{arm.name} tinh xảo")
+    a.character.armor = arm
+    notes = [arm.name]
+    if role_class_of(a) == "vanguard" and lv >= 3:
+        sid = "khien_da" if lv >= 5 else "khien_may"
+        if sid in state.data.armor:
+            sh = Armor.from_data(state.data, sid)
+            a.character.shield = sh
+            notes.append(sh.name)
+    return ", ".join(notes)
+
+
+def hire(state, actor) -> bool:
+    """Thuê một NPC trên đường làm hộ vệ bảo vệ người chơi."""
+    if not can_hire_guard(state, actor):
+        state.log(f"Không thể thuê {getattr(actor, 'name', 'người này')} làm hộ vệ.")
+        return False
+    limit = state.data.settlements["max_companions"]
+    if len(state.companions()) >= limit:
+        state.log(f"Đoàn hộ vệ đã đủ {limit} người. Nâng cấp họ hoặc cho bớt người nghỉ.")
+        return False
+    cost = hire_cost(state, actor)
+    if state.scrap < cost:
+        state.log(f"Cần {cost} quan tiền để thuê {actor.name} (đang có {state.scrap}).")
+        return False
+    state.scrap -= cost
+    if actor in state.enemies:
+        state.enemies.remove(actor)
+    actor.companion = True
+    actor.attitude = ""
+    actor.faction = ""
+    actor.quest = ""
+    actor.role = ""
+    actor.camp = ""
+    actor.speed = state.player.speed
+    state.allies.append(actor)
+    state.make_companion(actor)
+    m = actor.mind
+    _ensure_mind_fields(m)
+    m.order = "defend"
+    m.affinity = max(m.affinity, 20)
+    m.tier = 1
+    m.role_class = "marksman" if (actor.character.weapon and actor.character.weapon.category == "ballistic") else "vanguard"
+    # Đảm bảo hộ vệ mới thuê luôn có vũ khí cầm tay để bảo vệ bạn ngay
+    if actor.character.weapon is None or actor.character.weapon.id == "fists":
+        _equip_for_role(state, actor, 1, 0)
+    if actor.character.armor is None and "ao_vai" in state.data.armor:
+        actor.character.armor = Armor.from_data(state.data, "ao_vai")
+    state.log(f"Bạn trả {cost} quan tiền thuê {actor.name} làm hộ vệ ({ROLE_CLASS_NAMES[m.role_class]} · {tier_name(actor)}).")
+    return True
+
+
+def upgrade_cost(a, kind: str) -> int | None:
+    """Chi phí nâng cấp (quan tiền), hoặc None nếu đã đạt tối đa."""
+    m = getattr(a, "mind", None)
+    if m is None:
+        return None
+    _ensure_mind_fields(m)
+    if kind in UPGRADE_INFO:
+        lv = upgrade_level(a, kind)
+        costs = UPGRADE_INFO[kind]["costs"]
+        return costs[lv] if lv < len(costs) else None
+    if kind == "promote":
+        nxt = m.tier + 1
+        return PROMOTE_COSTS.get(nxt)
+    if kind == "heal":
+        return HEAL_COST
+    if kind == "switch_role":
+        return SWITCH_ROLE_COST
+    return None
+
+
+def upgrade_block_reason(state, a, kind: str) -> str:
+    """Trả về lý do chưa nâng được, hoặc chuỗi rỗng nếu đủ điều kiện."""
+    m = getattr(a, "mind", None)
+    if m is None:
+        return "Không phải hộ vệ."
+    _ensure_mind_fields(m)
+    cost = upgrade_cost(a, kind)
+    if cost is None:
+        return "Đã đạt mức tối đa."
+    if kind == "promote":
+        nxt = m.tier + 1
+        req = PROMOTE_REQ_UPGRADES.get(nxt, 99)
+        have = total_upgrades(a)
+        if have < req:
+            return f"Cần tổng {req} lần nâng cấp trước (hiện có {have}/{req})."
+    if kind == "heal" and a.character.health >= a.character.health_max and not m.fleeing:
+        return "Hộ vệ đang khỏe mạnh."
+    if state.scrap < cost:
+        return f"Cần {cost} quan (đang có {state.scrap})."
+    return ""
+
+
+def upgrade(state, a, kind: str) -> bool:
+    """Nâng cấp hộ vệ bằng quan tiền: võ nghệ, giáp & thể lực, bản lĩnh, thăng bậc, đổi vai hoặc hồi phục."""
+    why = upgrade_block_reason(state, a, kind)
+    if why:
+        state.log(f"Chưa nâng cấp được {a.name}: {why}")
+        return False
+    m, ch = a.mind, a.character
+    _ensure_mind_fields(m)
+    cost = upgrade_cost(a, kind)
+    assert cost is not None
+    state.scrap -= cost
+
+    if kind == "combat":
+        lv = upgrade_level(a, "combat") + 1
+        m.upgrades["combat"] = lv
+        sk = "shoot" if m.role_class == "marksman" else "fight"
+        cap_sk = state.data.rules["items"]["permanent_skill_max"]
+        cap_at = state.data.rules["items"]["permanent_attribute_max"]
+        ch.skills[sk] = min(cap_sk, ch.skills.get(sk, 0) + 1)
+        attr = "agility" if (m.role_class == "marksman" or lv % 2 == 0) else "strength"
+        if ch.attributes[attr] < cap_at:
+            old_h = ch.health_max
+            ch.attributes[attr] += 1
+            ch.health += max(0, ch.health_max - old_h)
+        wname = _equip_for_role(state, a, m.tier, lv)
+        m.affinity = min(100, m.affinity + 4)
+        state.log(f"Nâng Võ nghệ cho {a.name} (cấp {lv}/5, -{cost} quan): trang bị {wname}, tăng {state.data.skills[sk]['name']}.")
+        return True
+
+    if kind == "vitality":
+        lv = upgrade_level(a, "vitality") + 1
+        m.upgrades["vitality"] = lv
+        cap_at = state.data.rules["items"]["permanent_attribute_max"]
+        attr = "strength" if lv % 2 == 1 else "agility"
+        old_h = ch.health_max
+        if ch.attributes[attr] < cap_at:
+            ch.attributes[attr] += 1
+        bonus_hp = max(2, ch.health_max - old_h + 1)
+        ch.health_bonus = getattr(ch, "health_bonus", 0) + max(0, 2 - (ch.health_max - old_h))
+        ch.health = min(ch.health_max, ch.health + bonus_hp + 2)
+        aname = _equip_armor_for_level(state, a, lv, m.tier)
+        m.affinity = min(100, m.affinity + 4)
+        state.log(f"Nâng Giáp & Thể lực cho {a.name} (cấp {lv}/5, -{cost} quan): Máu {ch.health}/{ch.health_max}, trang bị {aname}.")
+        return True
+
+    if kind == "morale":
+        lv = upgrade_level(a, "morale") + 1
+        m.upgrades["morale"] = lv
+        m.base_courage = min(98, m.base_courage + 12)
+        m.courage = min(100, m.courage + 15)
+        m.fleeing = False
+        m.affinity = min(100, m.affinity + 12)
+        if not m.loyal and m.affinity >= cfg(state)["affinity_loyal"]:
+            m.loyal = True
+            _say(state, a, "loyal")
+        cap_at = state.data.rules["items"]["permanent_attribute_max"]
+        if ch.attributes["wits"] < cap_at and lv % 2 == 1:
+            old_r = ch.resolve_max
+            ch.attributes["wits"] += 1
+            ch.resolve += max(0, ch.resolve_max - old_r)
+        state.log(f"Trui rèn Bản lĩnh cho {a.name} (cấp {lv}/5, -{cost} quan): Can đảm {m.courage}, Thiện cảm {m.affinity:+d}.")
+        return True
+
+    if kind == "promote":
+        m.tier += 1
+        m.base_courage = min(100, m.base_courage + 10)
+        m.courage = min(100, m.courage + 12)
+        m.fleeing = False
+        m.affinity = min(100, m.affinity + 10)
+        ch.health = ch.health_max
+        wname = _equip_for_role(state, a, m.tier, upgrade_level(a, "combat"))
+        aname = _equip_armor_for_level(state, a, upgrade_level(a, "vitality"), m.tier)
+        state.log(f"★ Thăng bậc {a.name} lên {tier_name(a)} (Bậc {m.tier}, -{cost} quan): +{m.tier - 1} xúc xắc đánh, {wname} & {aname}!")
+        return True
+
+    if kind == "switch_role":
+        m.role_class = "marksman" if m.role_class == "vanguard" else "vanguard"
+        if m.role_class == "marksman":
+            ch.shield = None
+        wname = _equip_for_role(state, a, m.tier, upgrade_level(a, "combat"))
+        state.log(f"Chuyển {a.name} sang vai {ROLE_CLASS_NAMES[m.role_class]} (-{cost} quan): trang bị {wname}.")
+        return True
+
+    if kind == "heal":
+        ch.health = min(ch.health_max, ch.health + 4)
+        ch.resolve = min(ch.resolve_max, ch.resolve + 2)
+        m.fleeing = False
+        m.courage = min(100, max(m.courage, m.base_courage))
+        state.log(f"Băng bó & bồi dưỡng cho {a.name} (-{cost} quan): Máu {ch.health}/{ch.health_max}.")
+        return True
+
+    return False
+
+
+def dismiss(state, a) -> bool:
+    """Cho hộ vệ nghỉ (quay lại làm dân thường tự do tại chỗ)."""
+    if a not in state.allies:
+        return False
+    state.allies.remove(a)
+    a.companion = False
+    a.attitude = "neutral"
+    a.home = a.pos
+    state.enemies.append(a)
+    state.log(f"{a.name} chào từ biệt và rời khỏi đoàn hộ vệ.")
+    return True

@@ -211,3 +211,44 @@ def test_spared_person_becomes_companion_with_mind(monkeypatch):
     s.command("spare", e.pos)
     s.command("recruit", True)
     assert e.companion and e.mind is not None and e.mind.affinity >= 30
+
+
+def test_hire_and_upgrade_guard_to_tier_4():
+    from game import areas
+    s = GameState.new_world(DATA, 42, name="Chỉ huy")
+    s.scrap = 1000
+    hireable = next(e for e in s.enemies if comp.can_hire_guard(s, e))
+    assert comp.hire(s, hireable)
+    assert hireable in s.allies and hireable.companion and hireable.mind.order == "defend"
+    assert hireable.character.weapon is not None and hireable.character.weapon.id != "fists"
+
+    # Nâng đủ 3 nhánh để thăng bậc liên tiếp lên Bậc 4 (Hộ vệ Tinh nhuệ)
+    hp_start = hireable.character.health_max
+    for _ in range(3):
+        assert comp.upgrade(s, hireable, "combat")
+        assert comp.upgrade(s, hireable, "vitality")
+        assert comp.upgrade(s, hireable, "morale")
+    assert hireable.character.health_max >= hp_start + 6
+    assert comp.upgrade(s, hireable, "promote") and comp.tier_of(hireable) == 2
+    assert comp.upgrade(s, hireable, "promote") and comp.tier_of(hireable) == 3
+    assert comp.upgrade(s, hireable, "promote") and comp.tier_of(hireable) == 4
+    assert comp.tier_name(hireable) == "Hộ vệ Tinh nhuệ"
+    assert comp.attack_bonus(s, hireable) >= 3
+
+    # Đổi vai sang Xạ thủ -> nhận vũ khí tầm xa + đạn
+    assert comp.upgrade(s, hireable, "switch_role")
+    assert comp.role_class_of(hireable) == "marksman"
+    assert hireable.character.weapon.category == "ballistic"
+
+    # Hồi máu bằng tiền
+    hireable.character.health = 1
+    assert comp.upgrade(s, hireable, "heal")
+    assert hireable.character.health == 5
+
+    # Cho nghỉ việc -> quay về dân thường
+    assert comp.dismiss(s, hireable)
+    assert hireable not in s.allies and not hireable.companion
+    # Không còn hộ vệ -> không thể ra lệnh tấn công
+    foe = s._make_enemy("feral_hound", s.player.x + 1, s.player.y)
+    s.enemies.append(foe)
+    assert not areas.command_attack(s, foe)

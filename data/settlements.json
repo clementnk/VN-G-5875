@@ -2,7 +2,7 @@
   "found_cost": 10,
   "max_settlements": 3,
   "start_settlers": 2,
-  "max_companions": 2,
+  "max_companions": 4,
   "help_radius": 2,
   "help_max": 2,
   "base_beds": 3,

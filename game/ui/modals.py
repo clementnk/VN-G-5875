@@ -107,6 +107,7 @@ def event(app) -> Page:
 
 def person(e):
     def build(app) -> Page:
+        from game import companions as comp
         from game.ui import hub
         st = app.state
         if e not in st.enemies and e not in st.allies:
@@ -125,8 +126,16 @@ def person(e):
         elif e in st.allies:
             btns += hub.person_btns(app, e)
         else:
+            if comp.can_hire_guard(st, e):
+                cost = comp.hire_cost(st, e)
+                limit = st.data.settlements["max_companions"]
+                ok = len(st.companions()) < limit and st.scrap >= cost
+                note = "" if ok else (f"Đã đủ {limit} hộ vệ" if len(st.companions()) >= limit else f"Cần {cost} quan")
+                btns.append(Btn(f"Thuê làm hộ vệ ({cost} quan)", _then_close(app, lambda e=e: st.command("hire", e)),
+                                ok, note, kind="primary" if ok else ""))
             if hub.can_talk(st, e):
-                btns.append(Btn(hub.talk_label(st, e), _then_close(app, lambda: hub.do_talk(app, e)), kind="primary"))
+                btns.append(Btn(hub.talk_label(st, e), _then_close(app, lambda: hub.do_talk(app, e)),
+                                kind="primary" if not comp.can_hire_guard(st, e) else ""))
             btns += hub.attack_btns(app, e)
         pg.add(Buttons(btns))
         return pg
@@ -173,11 +182,11 @@ def confirm_attack(e, part=None, throw=False):
         st = app.state
         if not e.active:
             raise Closed
-        pg = Page("Tấn công người trung lập?", width=560)
-        pg.add(P(f"{e.name} đang trung lập. Đánh họ thì họ (và cả nhóm, cả xóm) sẽ thành kẻ thù, "
+        pg = Page("Ra lệnh hộ vệ tấn công người trung lập?", width=560)
+        pg.add(P(f"{e.name} đang trung lập. Ra lệnh cho hộ vệ đánh họ thì họ (và cả nhóm, cả xóm) sẽ thành kẻ thù, "
                  f"người thấy sẽ đồn đi khắp nơi, có khi chạy đi báo lính canh."),
                Gap(6),
-               Buttons([Btn("Tấn công", _then_close(app, lambda: areas.strike(st, e, part, throw)), kind="danger"),
+               Buttons([Btn("Ra lệnh tấn công", _then_close(app, lambda: areas.command_attack(st, e)), kind="danger"),
                         Btn("Thôi", app.close_modal)]))
         return pg
     return build

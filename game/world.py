@@ -394,6 +394,8 @@ class GameState:
             for fid in state.reputation:
                 state.reputation[fid] += b["reputation"]
             state.rep_bonus = b["reputation"]         # phe có thật xuất hiện về sau cũng biết tiếng bạn (timeline.py)
+        # Bảo đảm người chơi luôn có vốn ban đầu tối thiểu để thuê hộ vệ ngay trong làng (kiểu Kingdom)
+        state.scrap = max(state.scrap, 25)
         state.messages = []
         h, story = world.history, world.history.story
         owner = h.owner(region_id)
@@ -407,7 +409,7 @@ class GameState:
         if owner:
             state.log(f"Vùng này do {h.factions[owner].name} kiểm soát.")
         state.log(data.history["story"]["hook"].format(relic=story.relic),
-                  "Dùng A/D đi ngang, Shift phi nhanh, E/S tương tác, chuột phải xem NPC. Phím I/T/N/M mở Hành trang, Trại, Thế sự, Bản đồ.")
+                  "Cơ chế Kingdom: bạn không tự đánh — dùng A/D đi ngang, nhấn [E] gần dân làng để thuê hộ vệ và phím T để nâng cấp họ!")
         state.start_story()
         return state
 
@@ -1367,6 +1369,21 @@ class GameState:
         if not 0 <= index < len(team) or order not in comp.ORDERS:
             return False
         return comp.give_order(self, team[index], order)
+
+    def hire_companion(self, actor: Actor) -> bool:
+        return comp.hire(self, actor)
+
+    def upgrade_companion(self, index: int, kind: str) -> bool:
+        team = self.companions()
+        if not 0 <= index < len(team):
+            return False
+        return comp.upgrade(self, team[index], kind)
+
+    def dismiss_companion(self, index: int) -> bool:
+        team = self.companions()
+        if not 0 <= index < len(team):
+            return False
+        return comp.dismiss(self, team[index])
 
     def give_to_companion(self, index: int, what: str, key) -> bool:
         """Đưa đồ cho đồng đội: what = 'gear' (chỉ số trong túi) hoặc 'item' (id vật phẩm)."""
@@ -3129,6 +3146,8 @@ class GameState:
                         "abandon_quest": self.abandon_quest, "story_choice": self.story_choice,
                         "settle": self.settle_action, "autoaim": self.toggle_auto_aim,
                         "dev": self.toggle_dev_mode, "recruit": self.recruit, "order": self.order_companion,
+                        "hire": self.hire_companion, "upgrade_companion": self.upgrade_companion,
+                        "dismiss_companion": self.dismiss_companion,
                         "give": self.give_to_companion, "take_back": self.take_from_companion,
                         "fast_travel": self.fast_travel, "accuse": self.accuse,
                         "exile_answer": lambda accept: politics.answer(self, accept),

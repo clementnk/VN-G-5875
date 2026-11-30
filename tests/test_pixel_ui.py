@@ -189,19 +189,69 @@ def test_side_scroll_walk_area_crossing_and_dust_puffs(tmp_path, monkeypatch):
 
 
 def test_combat_vfx_and_floating_bar(tmp_path):
+    from game import companions as comp_mod
     s, a = _app(42, tmp_path)
     s.player.character.immortal = True
     p = next(q for q in sorted(s.zone_cells) if distance(q, s.player.pos) == 1 and s.active_actor_at(*q) is None)
     e = s._make_enemy("feral_hound", *p)
     e.last_seen_player = s.player.pos
     s.enemies.append(e)
+    # Thuê/gắn 1 hộ vệ cận chiến đứng sát địch để kiểm thử ra lệnh hộ vệ đánh
+    gpos = next(q for q in sorted(s.zone_cells) if distance(q, p) == 1 and q != s.player.pos and s.active_actor_at(*q) is None)
+    guard = s._make_enemy("scavver", *gpos)
+    guard.companion = True
+    s.allies.append(guard)
+    s.make_companion(guard)
+    guard.mind.courage = 90
+    guard.mind.base_courage = 90
+    comp_mod._equip_for_role(s, guard, 2, 2)
     s.update_fov()
     a.frame()
     assert areas.in_combat(s)
-    verb = "Bắn" if "Bắn" in a.labels() else "Đánh"
-    assert a.click_label(verb)
+    assert "Ra lệnh hộ vệ đánh" in a.labels()
+    assert "Đánh" not in a.labels() and "Bắn" not in a.labels()
+    assert a.click_label("Ra lệnh hộ vệ đánh")
     a.pixel.update(0.02)
     assert a.pixel.tracers or a.pixel.floats
+
+
+def test_kingdom_hire_and_upgrade_guard_in_ui(tmp_path, monkeypatch):
+    """Kiểm thử cơ chế Kingdom: người chơi không cầm vũ khí tự đánh, thuê hộ vệ trên đường & nâng cấp."""
+    from game import camps, companions as comp_mod
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+    s, a = _app(42, tmp_path)
+    # Người chơi luôn bắt đầu với đủ tiền thuê hộ vệ & tạo hình không cầm vũ khí
+    assert s.scrap >= 25
+    assert a.pixel.atlas.actor_style(s, s.player).weapon == "none"
+
+    camp = camps.here(s)
+    assert camp is not None
+    areas.enter(s, areas.at(s, camp.center).index)
+    a.modals.clear()
+    a.pixel._sync_layout(s, snap=True)
+    hireable = next(e for e in areas.people(s, areas.current(s)) if comp_mod.can_hire_guard(s, e))
+    s.scrap = 300
+    assert s.command("hire", hireable) is False
+    assert len(s.companions()) == 1
+    guard = s.companions()[0]
+    hp0 = guard.character.health_max
+    courage0 = guard.mind.courage
+
+    # Nâng cấp Võ nghệ, Giáp & Thể lực, Bản lĩnh rồi Thăng bậc lên Bậc II
+    assert s.upgrade_companion(0, "combat")
+    assert s.upgrade_companion(0, "vitality")
+    assert guard.character.health_max >= hp0 + 2
+    assert s.upgrade_companion(0, "morale")
+    assert guard.mind.courage > courage0
+    assert s.upgrade_companion(0, "promote")
+    assert comp_mod.tier_of(guard) == 2
+    assert comp_mod.attack_bonus(s, guard) >= 1
+
+    # Kiểm tra màn Đoàn hộ vệ vẽ trơn tru mọi nút nâng cấp
+    a.go("camp", tab="team")
+    a.frame()
+    assert any("Nâng cấp (" in lbl for lbl in a.labels())
 
 
 def test_bases_place_cover_bugfix():

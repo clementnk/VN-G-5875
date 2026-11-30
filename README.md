@@ -1,8 +1,8 @@
 # Việt Nam 1858–1975 (VN-G-5875 · Kingdom Pixel RPG)
 
-Phiên bản **3.1.0**. Giao diện và trải nghiệm **pixel art đi ngang toàn màn hình kết hợp phong cách Kingdom Two Crowns & tạo hình nhân vật Not Tonight**:
-7 bộ nền địa hình Việt Nam cuộn parallax khâu liền mạch không mối nối, bờ kè đá-đất nổi 18px cuộn 1:1 dưới bước chân, 4 công trình kiến trúc tách nền Gemini (Cổng làng, Quán trọ, Chốt gác, Khu định cư),
-nhân vật dáng cao thanh mảnh kiểu *Not Tonight* hoạt họa 8 nhịp mượt & ngựa chiến *Kingdom* phi 8 nhịp, mặt nước phản chiếu 76px trong trẻo, túi tiền vàng góc phải, bản đồ đường local nối liền có chú giải và HUD tối giản.
+Phiên bản **3.2.0**. Giao diện và cơ chế **Kingdom Two Crowns + tạo hình nhân vật Not Tonight**:
+- **Cơ chế Chỉ huy & Hộ vệ kiểu Kingdom Two Crowns:** Người chơi **không tự tấn công** mà thuê dân làng / người qua đường làm **hộ vệ** (tối đa 4 người) đi theo bảo vệ và chiến đấu thay mình; khác biệt nổi bật là có thể **nâng cấp hộ vệ** theo 3 nhánh (*Võ nghệ & Vũ khí*, *Giáp & Thể lực*, *Bản lĩnh*), chuyển vai *Cận chiến / Xạ thủ* và **thăng bậc từ Bậc I (Dân binh) → Bậc IV (Hộ vệ Tinh nhuệ)** với ngoại hình, vũ khí, giáp khiên và sức chiến đấu mạnh dần rõ rệt.
+- **Đồ họa & Camera Kingdom Two Crowns × Not Tonight:** 7 bộ nền địa hình Việt Nam cuộn parallax khâu liền mạch, bờ kè đá-đất nổi 18px cuộn 1:1, 4 công trình kiến trúc Gemini tách nền, nhân vật dáng cao thanh mảnh *Not Tonight* hoạt họa 8 nhịp & ngựa chiến *Kingdom* phi 8 nhịp, mặt nước phản chiếu 76px trong trẻo, túi tiền vàng góc phải và bản đồ đường local có chú giải.
 
 - **Đi ngang & tương tác trực tiếp kiểu Kingdom:** `A`/`D` (hoặc `←`/`→`, giữ `Shift` phi nhanh), bấm chuột lên đường/NPC/hòm đồ/xe cộ,
   nhấn `E`/`S`/`↓`/`Space` để nói chuyện, mua bán, dựng trại định cư, lục hòm, lên ngựa hay qua vùng kề bên; chuột phải vào NPC để xem chi tiết / tấn công.

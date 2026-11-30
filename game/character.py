@@ -88,6 +88,7 @@ class Character:
     anatomy: str = "human"   # "human": có vết thương theo bộ phận; "none": thú, máy móc
     sex: str = ""            # "male" / "female" (game/sex.py); rỗng: thú, máy, chưa gán
     birth: str = ""          # ngày sinh ISO ("1828-03-14", dates.py / aging.py); rỗng: không tính tuổi
+    health_bonus: int = 0    # máu tối đa cộng thêm (vd: huấn luyện Thể lực cho hộ vệ)
 
     def __setstate__(self, state: dict) -> None:
         """Ván lưu cũ (trước khi có vết thương) thiếu vài trường: điền mặc định."""
@@ -96,6 +97,7 @@ class Character:
         self.__dict__.setdefault("scars", [])
         self.__dict__.setdefault("sex", "")
         self.__dict__.setdefault("birth", "")
+        self.__dict__.setdefault("health_bonus", 0)
 
     def __post_init__(self) -> None:
         for a in self.data.rules["attributes"]:
@@ -185,7 +187,7 @@ class Character:
 
     @property
     def health_max(self) -> int:
-        return self._derived("health_max") + self.perk("health_max")
+        return self._derived("health_max") + self.perk("health_max") + getattr(self, "health_bonus", 0)
 
     @property
     def resolve_max(self) -> int:

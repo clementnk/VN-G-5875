@@ -12,3 +12,4 @@ crashlogs/
 *.zip
 *.egg-info/
 settings.json
+character_preview/

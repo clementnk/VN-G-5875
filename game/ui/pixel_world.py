@@ -275,8 +275,8 @@ class PixelWorld:
             if ev.serial <= self.last_event_serial:
                 continue
             self.last_event_serial = ev.serial
-            sx = self.player_x if ev.by_player else self._actor_x.get(id(ev.source), self.player_x + 56)
-            tx = self.player_x if ev.target is state.player else self._actor_x.get(id(ev.target), self.player_x + 62)
+            sx = self.player_x if ev.by_player else self._comp_x.get(id(ev.source), self._actor_x.get(id(ev.source), self.player_x + 56))
+            tx = self.player_x if ev.target is state.player else self._comp_x.get(id(ev.target), self._actor_x.get(id(ev.target), self.player_x + 62))
             if ev.by_player:
                 self.facing = 1 if tx >= sx else -1
                 self.attack_pose_t = 0.28
@@ -420,10 +420,14 @@ class PixelWorld:
             self.is_moving = False
             self.walk_anim += dt * 2.2
 
-        # Đồng đội bước theo sau lưng mượt mà
+        # Hộ vệ đi theo sau lưng lúc bình thường, và tự dàn hàng che chắn phía trước khi giao tranh!
         for idx, comp in enumerate(st.companions()):
             cid = id(comp)
-            target = self.player_x - self.facing * (28 + idx * 22)
+            if in_fight:
+                side = 1 if (self.player_x + 145 < self._world_width()) else -1
+                target = self.player_x + side * (22 + idx * 14)
+            else:
+                target = self.player_x - self.facing * (26 + idx * 20)
             cur = self._comp_x.get(cid, target)
             self._comp_x[cid] = cur + (target - cur) * min(1.0, dt * 6.5)
 
@@ -726,9 +730,17 @@ class PixelWorld:
                 self._actor_x[eid] = ex
                 actor_list.append((ex, e, pose, eface, fr))
                 if is_here and not in_fight:
+                    from game import companions as comp_mod
                     alt = lambda e=e: self.app.modal(modals.person(e))
                     if e.dying:
-                        it = Interactable(ex, GROUND_Y, "dying", "Cứu / Xử lý", e.name, "bad", alt, e, alt_act=alt)
+                        it = Interactable(ex, GROUND_Y, "dying", "Cứu người", e.name, "good", alt, e, alt_act=alt)
+                    elif comp_mod.can_hire_guard(st, e) and len(st.companions()) < st.data.settlements["max_companions"]:
+                        hcost = comp_mod.hire_cost(st, e)
+                        it = Interactable(
+                            ex, GROUND_Y, "npc", f"Thuê hộ vệ ({hcost} quan) / Nói chuyện", e.name,
+                            "item" if st.scrap >= hcost else "accent",
+                            alt, e, cost=hcost, alt_act=alt,
+                        )
                     elif hub.can_talk(st, e):
                         lbl = hub.talk_label(st, e)
                         it = Interactable(
@@ -742,21 +754,18 @@ class PixelWorld:
                                           "bad" if st.hostile(e) else "accent", alt, e, alt_act=alt)
                     inter.append(it)
 
-        # Giao tranh: dàn đội hình đúng tầm melee / near / far trên con đường đi ngang
+        # Giao tranh kiểu Kingdom: dàn đội hình kẻ địch; bấm vào địch sẽ ra lệnh Hộ vệ tấn công (người chơi không tự đánh!)
         if foes:
-            band_dx = {"melee": 40.0, "near": 86.0, "far": 134.0}
+            band_dx = {"melee": 54.0, "near": 96.0, "far": 140.0}
             for i, e in enumerate(foes):
                 band = band_for_distance(st.data, distance(st.player.pos, e.pos)) or "far"
                 side = 1 if (self.player_x + 145 < self._world_width()) else -1
                 ex = max(18.0, min(self._world_width() - 18.0, self.player_x + side * (band_dx[band] + i * 22.0)))
                 self._actor_x[id(e)] = ex
                 actor_list.append((ex, e, "idle", -side, int(self.time * 2.5 + i) % 4))
-                held = st.player.character.weapon
-                ranged = held is not None and held.range != "melee" and st.ammo_left(st.player) > 0
-                verb = "Bắn" if ranged else "Đánh"
-                inter.append(Interactable(ex, GROUND_Y, "npc", verb, e.name, "bad",
-                                          self.app.act(lambda e=e: areas.strike(st, e)), e,
-                                          alt_act=lambda e=e: self.app.modal(modals.aim(e))))
+                inter.append(Interactable(ex, GROUND_Y, "npc", "Ra lệnh hộ vệ đánh", e.name, "bad",
+                                          self.app.act(lambda e=e: areas.command_attack(st, e)), e,
+                                          alt_act=lambda e=e: self.app.modal(modals.person(e))))
 
         # Hai đầu con đường: cột ranh giới đi sang vùng kề bên
         if not in_fight and areas.neighbors(st):
@@ -922,16 +931,34 @@ class PixelWorld:
                     frac = max(0.0, min(1.0, c.health / max(1, c.health_max)))
                     pg.draw.rect(sc, PAL["crimson_h"] if st.hostile(e) else PAL["green"], (hx, hy, max(1, int(bw * frac)), 2))
 
-        # 7. Đồng đội bước theo sau lưng người chơi (8 nhịp đi bộ)
+        # 7. Đoàn hộ vệ bước theo sau lưng (và dàn hàng che chắn trước mặt khi giao tranh!)
+        from game import companions as comp_mod
         pf8 = int(self.walk_anim) % 8
+        fight_side = 1 if (self.player_x + 145 < self._world_width()) else -1
         for comp in st.companions():
             cx = self._comp_x.get(id(comp), self.player_x - 28 * self.facing)
             sx = int(cx - cam)
             if -36 <= sx <= VW + 36:
                 cstyle = self.atlas.actor_style(st, comp)
-                sp = self.atlas.actor_sprite(cstyle, "walk" if self.is_moving else "idle", pf8, self.facing)
+                cface = fight_side if in_fight else self.facing
+                cpose = "walk" if (self.is_moving and not in_fight) else "idle"
+                sp = self.atlas.actor_sprite(cstyle, cpose, pf8, cface)
                 sw, sh = sp.get_size()
                 sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
+                # Chấm sao vàng biểu thị Bậc nâng cấp hộ vệ (II..IV) + thanh máu khi bị thương / giao tranh
+                tier = comp_mod.tier_of(comp)
+                if tier >= 2:
+                    pips = tier - 1
+                    px0 = sx - (pips * 3 - 1) // 2
+                    for pi in range(pips):
+                        pg.draw.rect(sc, PAL["gold_h"], (px0 + pi * 3, GROUND_Y - sh - 2, 2, 2))
+                cc = comp.character
+                if in_fight or cc.health < cc.health_max:
+                    bw = 16
+                    hx, hy = sx - bw // 2, GROUND_Y - sh + 1
+                    pg.draw.rect(sc, PAL["outline"], (hx - 1, hy - 1, bw + 2, 4))
+                    frac = max(0.0, min(1.0, cc.health / max(1, cc.health_max)))
+                    pg.draw.rect(sc, PAL["green"], (hx, hy, max(1, int(bw * frac)), 2))
 
         # 8. Nhân vật chính (đi bộ Not Tonight 8 nhịp hoặc cưỡi ngựa Kingdom 8 nhịp phi!)
         psx = int(self.player_x - cam)
@@ -1244,18 +1271,19 @@ class PixelWorld:
                 cv.hit(tr, fn, lbl)
             tx -= 5
 
-        # Sinh lực + Vũ khí gọn cạnh nút thời gian
-        wpn = c.active_weapon()
-        ammo = f" ({st.ammo_left(st.player)})" if (c.weapon and c.weapon.ammo and c.weapon.ammo != "self") else ""
+        # Sinh lực + Trạng thái Đoàn hộ vệ (bấm để mở bảng nâng cấp hộ vệ!)
+        guards = st.companions()
+        max_g = st.data.settlements["max_companions"]
         hp_txt = f"{c.health}/{c.health_max}"
-        wpn_txt = f"{wpn.name}{ammo}"
-        sw = cv.size_of(hp_txt, 13, True)[0] + cv.size_of(wpn_txt, 12)[0] + 44
+        g_txt = f"Hộ vệ {len(guards)}/{max_g}" if guards else "Chưa có hộ vệ!"
+        sw = cv.size_of(hp_txt, 13, True)[0] + cv.size_of(g_txt, 12, True)[0] + 44
         sr = pg.Rect(tx - sw - 4, rect.y + 46, sw, 24)
-        self._pill(cv, sr, (14, 18, 26, 198), "line", 6)
+        self._pill(cv, sr, (14, 18, 26, 198), "good" if guards else "warn", 6)
         cv.surface.blit(self.atlas.icon("heart"), (sr.x + 6, sr.y + 4))
         cv.text(hp_txt, sr.x + 24, sr.y + 4, "hp", 13, True)
-        cx_wpn = sr.x + 24 + cv.size_of(hp_txt, 13, True)[0] + 10
-        cv.text(wpn_txt, cx_wpn, sr.y + 4, "text", 12)
+        cx_g = sr.x + 24 + cv.size_of(hp_txt, 13, True)[0] + 10
+        cv.text(g_txt, cx_g, sr.y + 4, "good" if guards else "warn", 12, True)
+        cv.hit(sr, lambda: self.app.go("camp", tab="team"), "status:guards")
 
         if self.app.settings.show_fps:
             fps_txt = f"{int(round(self.app.fps_now))}/{self.app.settings.fps_limit} FPS · {self.app.frame_ms:.1f}ms"
@@ -1323,35 +1351,34 @@ class PixelWorld:
         cv.text(hint, rect.x + 14, rect.bottom - 19, (180, 194, 210), 11)
 
     def _draw_combat_bar(self, rect, cv, st) -> None:
-        """Thanh giao tranh gọn nổi đáy màn hình khi đối mặt kẻ địch."""
-        from game.ui import hub, modals
+        """Thanh chỉ huy giao tranh kiểu Kingdom Two Crowns: người chơi không tự đánh,
+        ra lệnh cho đoàn hộ vệ tấn công, thuyết phục, hoặc rút lui."""
+        from game.ui import hub
         from game.ui.widgets import Btn
         pg = self.pg
         foes = areas.foes(st)
         if not foes:
             return
-        w = min(rect.w - 32, 920)
+        guards = st.companions()
+        max_g = st.data.settlements["max_companions"]
+        w = min(rect.w - 32, 960)
         h = 98
         r = pg.Rect(rect.centerx - w // 2, rect.bottom - h - 14, w, h)
-        self._pill(cv, r, (24, 14, 16, 230), "bad", 10)
+        self._pill(cv, r, (24, 14, 16, 232), "bad", 10)
         e0 = foes[0]
-        title = f"GIAO TRANH · {len(foes)} kẻ địch · Mục tiêu: {e0.name} ({e0.character.health}/{e0.character.health_max} HP · {areas.band_text(st, e0)})"
-        cv.text(title, r.x + 16, r.y + 10, "bad", 15, True)
+        g_info = f"Hộ vệ: {len(guards)}/{max_g}" if guards else "CHƯA CÓ HỘ VỆ — không thể tự tấn công!"
+        title = f"GIAO TRANH · {len(foes)} kẻ địch · {g_info} · Mục tiêu: {e0.name} ({e0.character.health}/{e0.character.health_max} HP)"
+        cv.text(title, r.x + 16, r.y + 10, "bad" if not guards else "title", 14, True)
 
-        held = st.player.character.weapon
-        ranged = held is not None and held.range != "melee" and st.ammo_left(st.player) > 0
-        verb = "Bắn" if ranged else "Đánh"
         btns = [
-            Btn(verb, self.app.act(lambda e=e0: areas.strike(st, e)), kind="danger"),
-            Btn("Nhắm…", lambda e=e0: self.app.modal(modals.aim(e))),
+            Btn("Ra lệnh hộ vệ đánh", self.app.act(lambda e=e0: areas.command_attack(st, e)),
+                bool(guards), "" if guards else "Cần thuê hộ vệ", kind="danger" if guards else ""),
         ]
-        if held is not None and held.id != "fists":
-            btns.append(Btn("Ném", self.app.act(lambda e=e0: areas.strike(st, e, throw=True))))
         if hub.can_talk(st, e0):
             btns.append(Btn("Thuyết phục", lambda e=e0: self._run_interaction(self.app.act(lambda: hub.do_talk(self.app, e)))))
         btns += [
             Btn("Thủ thế, chờ một lượt", self.app.act(lambda: st.command("wait"))),
-            Btn("Hành trang", lambda: self.app.go("bag")),
+            Btn(f"Đoàn hộ vệ ({len(guards)})", lambda: self.app.go("camp", tab="team")),
             Btn("Bỏ chạy sang khu khác", lambda: self._flee_clean(st)),
         ]
         bx = r.x + 16
