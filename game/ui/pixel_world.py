@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from game import areas, bases, camps, currency, dates, eras
+from game.ui.coin_pouch import CoinPouchPhysics, PH as POUCH_H, PW as POUCH_W
 from game.ui.pixel_sprites import PAL, PixelAtlas
 from game.world_map import band_for_distance, distance
 
@@ -145,6 +146,9 @@ class PixelWorld:
         self.viewport_rect = None
         self.interactables: list[Interactable] = []
         self.nearest: Interactable | None = None
+        self.hovered: Interactable | None = None
+        self._visible_npcs: list[tuple[float, Any, bool, bool]] = []
+        self._outline_cache: dict[tuple[int, tuple[int, int, int], tuple[int, int, int]], Any] = {}
         self.floats: list[FloatText] = []
         self.tracers: list[Tracer] = []
         self.puffs: list[DustPuff] = []
@@ -161,11 +165,10 @@ class PixelWorld:
         self._last_msg_count = 0
         self._toast_text = ""
         self._toast_t = 0.0
-        # Hệ thống túi tiền & vật lý tung xu / thối tiền kiểu Kingdom Two Crowns
+        # Hệ thống túi tiền vật lý & tung xu / thối tiền kiểu Kingdom Two Crowns
+        self.pouch = CoinPouchPhysics()
         self.selected_denom: str = "silver"
         self.pouch_open: bool = False
-        self._pouch_bounce: float = 0.0
-        self._pouch_flash: float = 0.0
         self._last_scrap: int = -1
         self._last_change_ref: Any = None
         self.flying_coins: list[FlyingCoin] = []
@@ -210,9 +213,8 @@ class PixelWorld:
         self._toast_text = ""
         self._toast_t = 0.0
         self.pouch_open = False
-        self._pouch_bounce = 0.0
-        self._pouch_flash = 0.0
         self._last_scrap = getattr(state, "scrap", 0)
+        self.pouch.reset(self._last_scrap)
         self._last_change_ref = getattr(state, "last_change", None)
         self.flying_coins.clear()
         self.ground_coins.clear()
@@ -342,21 +344,33 @@ class PixelWorld:
             else:
                 self.floats.append(FloatText(tx, GROUND_Y - 40, "HỤT", PAL["white"], 0.75, 0.75))
 
-        # Theo dõi thay đổi số tiền & tiền thối từ người bán để kích hoạt hoạt họa túi tiền Kingdom
+        # Theo dõi tiền thối / bán hàng từ thương nhân & mọi biến động tiền để đồng bộ túi tiền vật lý!
         cur_scrap = getattr(state, "scrap", 0)
-        if self._last_scrap >= 0 and cur_scrap != self._last_scrap:
-            self._pouch_bounce = max(self._pouch_bounce, 0.34)
-            if cur_scrap > self._last_scrap:
-                self._pouch_flash = max(self._pouch_flash, 0.55)
-        self._last_scrap = cur_scrap
-
         lc = getattr(state, "last_change", None)
+        lc_handled_gain = False
+        lc_handled_spend = False
         if lc is not None and lc is not self._last_change_ref:
             self._last_change_ref = lc
             src_actor, amt = lc[0], int(lc[1])
+            lc_kind = lc[4] if len(lc) >= 5 else "change"
+            lc_paid = int(lc[5]) if len(lc) >= 6 else 0
             ox = self._actor_x.get(id(src_actor), self.player_x + 30.0)
+            if lc_kind == "change" and lc_paid > 0:
+                # Người chơi đưa tờ/đồng mệnh giá lớn -> phóng đúng số đồng đã đưa ra khỏi túi!
+                self.pouch.spend_amount(lc_paid, cur_scrap, tokens=currency.coin_tokens(lc_paid, max_coins=24))
+                lc_handled_spend = True
             if amt > 0:
-                self._spawn_change_fx(ox, amt)
+                self._spawn_change_fx(ox, amt, kind=lc_kind)
+                if lc_kind == "sell":
+                    lc_handled_gain = True
+
+        if self._last_scrap >= 0 and cur_scrap != self._last_scrap:
+            delta = cur_scrap - self._last_scrap
+            if delta > 0 and not lc_handled_gain:
+                self.pouch.receive_amount(delta, cur_scrap)
+            elif delta < 0 and not lc_handled_spend:
+                self.pouch.spend_amount(-delta, cur_scrap)
+        self._last_scrap = cur_scrap
 
         # Theo dõi tin nhắn mới để hiển thị gọn 1 dòng tự mờ (không che mặt nước)
         msgs = getattr(state, "messages", ())
@@ -384,10 +398,6 @@ class PixelWorld:
             self._dust_cd = max(0.0, self._dust_cd - dt)
         if self._toast_t > 0:
             self._toast_t = max(0.0, self._toast_t - dt)
-        if self._pouch_bounce > 0:
-            self._pouch_bounce = max(0.0, self._pouch_bounce - dt)
-        if self._pouch_flash > 0:
-            self._pouch_flash = max(0.0, self._pouch_flash - dt)
         if self.app.modals:
             self._modal_cooldown = 0.35
         elif self._modal_cooldown > 0:
@@ -395,6 +405,7 @@ class PixelWorld:
 
         self._sync_layout(st)
         self._sync_events(st)
+        self.pouch.update(dt)
 
         # Cập nhật vật lý xu đang bay (tung xu trả tiền / tiền thối bay vào túi!)
         if self.flying_coins:
@@ -405,8 +416,9 @@ class PixelWorld:
                     fc.life = rem
                     nxt_fc.append(fc)
                 elif fc.to_pouch:
-                    self._pouch_bounce = max(self._pouch_bounce, 0.28)
-                    self._pouch_flash = max(self._pouch_flash, 0.4)
+                    self.pouch.drop_coin(fc.denom)
+                    self.pouch.bounce = max(self.pouch.bounce, 0.28)
+                    self.pouch.flash = max(self.pouch.flash, 0.4)
             self.flying_coins = nxt_fc
 
         # Cập nhật vật lý xu rơi nảy trên mặt đất & tự nhặt lại khi bước qua
@@ -428,10 +440,11 @@ class PixelWorld:
                 if gc.age > 0.55 and abs(gc.wx - self.player_x) < 14.0:
                     st.scrap += gc.value
                     self._last_scrap = st.scrap
-                    self._pouch_bounce = max(self._pouch_bounce, 0.26)
-                    self._pouch_flash = max(self._pouch_flash, 0.35)
+                    self.pouch.total_scrap = st.scrap
+                    self.pouch.bounce = max(self.pouch.bounce, 0.24)
+                    self.pouch.flash = max(self.pouch.flash, 0.32)
                     self.flying_coins.append(FlyingCoin(
-                        gc.wx - self.cam_x, gc.wy, VW - 16.0, 16.0, gc.denom, 0.35, 0.35, arc_h=18.0, to_pouch=True
+                        gc.wx - self.cam_x, gc.wy, VW - 22.0, 12.0, gc.denom, 0.35, 0.35, arc_h=18.0, to_pouch=True
                     ))
                 else:
                     keep_gc.append(gc)
@@ -659,24 +672,26 @@ class PixelWorld:
         if denom not in currency.VALUES:
             return
         self.selected_denom = denom
-        self._pouch_bounce = max(self._pouch_bounce, 0.24)
+        self.pouch.bounce = max(self.pouch.bounce, 0.24)
+        self.pouch.nudge(0.0, -18.0)
         self._toast_text = f"Chọn mệnh giá thả xu: {currency.TITLES[denom]} (= {currency.VALUES[denom]} đồng)"
         self._toast_t = 2.5
 
-    def _spawn_change_fx(self, origin_wx: float, change_amount: int) -> None:
-        tokens = currency.coin_tokens(change_amount, max_coins=10)
+    def _spawn_change_fx(self, origin_wx: float, change_amount: int, kind: str = "change") -> None:
+        tokens = currency.coin_tokens(change_amount, max_coins=24)
         sx = max(12.0, min(VW - 12.0, origin_wx - self.cam_x))
         for i, tok in enumerate(tokens):
-            dur = 0.48 + i * 0.055
+            dur = 0.45 + i * 0.05
             self.flying_coins.append(FlyingCoin(
                 sx + (i % 3 - 1) * 4.0, GROUND_Y - 28.0,
-                VW - 16.0, 16.0, tok, dur, dur,
+                VW - 22.0, 12.0, tok, dur, dur,
                 arc_h=24.0 + (i % 4) * 7.0, to_pouch=True,
             ))
-        self._pouch_bounce = max(self._pouch_bounce, 0.42)
-        self._pouch_flash = max(self._pouch_flash, 0.75)
+        self.pouch.bounce = max(self.pouch.bounce, 0.36)
+        self.pouch.flash = max(self.pouch.flash, 0.65)
+        prefix = "Thối lại +" if kind == "change" else "+"
         self.floats.append(FloatText(
-            origin_wx, GROUND_Y - 52, f"Thối lại +{currency.fmt(change_amount, True)}",
+            origin_wx, GROUND_Y - 52, f"{prefix}{currency.fmt(change_amount, True)}",
             PAL["gold_h"], 1.5, 1.5,
         ))
 
@@ -685,11 +700,12 @@ class PixelWorld:
             return
         amt = self._slot_paid
         sx = max(12.0, min(VW - 12.0, self._slot_wx - self.cam_x))
-        for i, tok in enumerate(self._slot_coins[:8]):
-            dur = 0.36 + i * 0.04
-            self.flying_coins.append(FlyingCoin(sx, GROUND_Y - 42.0, VW - 16.0, 16.0, tok, dur, dur, arc_h=16.0, to_pouch=True))
+        for i, tok in enumerate(self._slot_coins[:16]):
+            dur = 0.34 + i * 0.04
+            self.flying_coins.append(FlyingCoin(sx, GROUND_Y - 42.0, VW - 22.0, 12.0, tok, dur, dur, arc_h=16.0, to_pouch=True))
         st.scrap += amt
         self._last_scrap = st.scrap
+        self.pouch.total_scrap = st.scrap
         self._slot_key = None
         self._slot_paid = 0
         self._slot_coins.clear()
@@ -700,7 +716,15 @@ class PixelWorld:
         total = sum(gc.value for gc in self.ground_coins)
         st.scrap += total
         self._last_scrap = st.scrap
+        self.pouch.reset(st.scrap)
         self.ground_coins.clear()
+
+    def flush_pending_coins(self, st) -> None:
+        """Thu hồi toàn bộ xu đang thả dở hoặc rơi trên đất về `state.scrap` trước khi lưu/thoát."""
+        if st is None:
+            return
+        self._refund_pending_slots(st)
+        self._collect_all_ground_coins(st)
 
     def toss_coin(self) -> bool:
         """Nhấn [S] / [↓] để thả 1 xu từ túi kiểu Kingdom Two Crowns:
@@ -710,21 +734,26 @@ class PixelWorld:
         st = self.app.state
         if st is None or st.game_over or self.app.modals or (st.world and areas.in_combat(st)):
             return False
-        denom = currency.best_affordable_denom(st.scrap, self.selected_denom)
-        if denom is None:
-            self._pouch_bounce = 0.28
-            self._toast_text = "Túi tiền đã hết!"
-            self._toast_t = 2.4
-            return False
-        val = currency.VALUES[denom]
         it = self.nearest
+        # Nếu chuyển sang mục tiêu trả tiền khác, hoàn trả xu đang thả dở trước khi kiểm tra số dư!
         if it is not None and it.cost > 0 and it.pay_act is not None:
             key = (it.kind, id(it.ref) if it.ref is not None else it.name)
             if self._slot_key is not None and self._slot_key != key:
                 self._refund_pending_slots(st)
+        else:
+            key = None
+
+        denom = currency.best_affordable_denom(st.scrap, self.selected_denom)
+        if denom is None:
+            self.pouch.bounce = 0.28
+            self._toast_text = "Túi tiền đã hết!"
+            self._toast_t = 2.4
+            return False
+        val = currency.VALUES[denom]
+        if it is not None and it.cost > 0 and it.pay_act is not None:
             st.scrap -= val
             self._last_scrap = st.scrap
-            self._pouch_bounce = max(self._pouch_bounce, 0.26)
+            self.pouch.spend_amount(val, st.scrap, tokens=[denom])
             self._slot_key = key
             self._slot_wx = it.wx
             self._slot_paid += val
@@ -747,9 +776,10 @@ class PixelWorld:
                 scrap_before = st.scrap
                 self._run_interaction(it.pay_act)
                 self._last_scrap = st.scrap
+                self.pouch.total_scrap = st.scrap
                 if st.scrap < scrap_before:
                     if change > 0:
-                        self._spawn_change_fx(wx_origin, change)
+                        self._spawn_change_fx(wx_origin, change, kind="change")
                         st.log(f"Bạn đưa {currency.fmt(paid)} cho {target_name} ({currency.fmt(cost)}) — "
                                f"nhận thối lại {currency.fmt(change)}!")
                 return True
@@ -762,7 +792,7 @@ class PixelWorld:
         # Thả xu rơi nảy trên bờ kè đá kiểu Kingdom Two Crowns
         st.scrap -= val
         self._last_scrap = st.scrap
-        self._pouch_bounce = max(self._pouch_bounce, 0.24)
+        self.pouch.spend_amount(val, st.scrap, tokens=[denom])
         self.ground_coins.append(GroundCoin(
             self.player_x + self.facing * 8.0, GROUND_Y - 24.0,
             self.facing * 32.0, -76.0, denom, val, 0.0,
@@ -979,8 +1009,7 @@ class PixelWorld:
                         it = Interactable(
                             ex, GROUND_Y, "npc", lbl, e.name,
                             "good" if getattr(e, "role", "") == camps.MERCHANT else "accent",
-                            lambda e=e: self._run_interaction(self.app.act(lambda: hub.do_talk(self.app, e))),
-                            e, alt_act=alt,
+                            alt, e, alt_act=alt,
                         )
                     else:
                         it = Interactable(ex, GROUND_Y, "npc", "Quan sát", e.name,
@@ -1076,6 +1105,7 @@ class PixelWorld:
         prev_ref = self.nearest.ref if self.nearest is not None else None
         prev_kind = self.nearest.kind if self.nearest is not None else ""
         self.nearest = None
+        self.hovered = None
         best_score = max_d
         for it in inter:
             d = abs(it.wx - self.player_x)
@@ -1086,6 +1116,18 @@ class PixelWorld:
             if score < best_score:
                 best_score = score
                 self.nearest = it
+
+        # Xác định mục tiêu đang rê chuột để highlight trước khi bấm
+        if not self.app.modals and cv.mouse[0] >= 0 and rect.collidepoint(cv.mouse):
+            mvx = (cv.mouse[0] - rect.x) * VW / max(1, rect.w)
+            mvy = (cv.mouse[1] - rect.y) * VH / max(1, rect.h)
+            mwx = self.cam_x + mvx
+            best_hd = 26.0
+            for it in inter:
+                hd = abs(it.wx - mwx)
+                if hd < best_hd and abs(mvy - (it.wy - 22)) < 42:
+                    best_hd = hd
+                    self.hovered = it
 
         shake_x = int(math.sin(self.time * 65.0) * 3.0) if (self.shake_t > 0 and self.app.settings.combat_fx) else 0
         cam = self.cam_x + shake_x
@@ -1148,14 +1190,63 @@ class PixelWorld:
                     sw, sh = ps.get_size()
                     sc.blit(ps, (sx - sw // 2, GROUND_Y - sh + 2))
 
-        # 6. NPC & Kẻ địch (tạo hình cao thanh mảnh kiểu Not Tonight, 8 nhịp mượt)
-        for ex, e, pose, eface, fr in actor_list:
+        # 6. NPC & Kẻ địch (tạo hình cao thanh mảnh kiểu Not Tonight, 8 nhịp mượt + viền highlight NPC đang chọn!)
+        selected_ref = None
+        if not self.app.modals:
+            if self.walk_target_ref is not None:
+                selected_ref = self.walk_target_ref
+            elif self.nearest is not None and self.nearest.kind in ("npc", "dying"):
+                selected_ref = self.nearest.ref
+        hovered_ref = (
+            self.hovered.ref
+            if (not self.app.modals and self.hovered is not None and self.hovered.kind in ("npc", "dying"))
+            else None
+        )
+        # Vẽ NPC được chọn / rê chuột sau cùng để nổi bật lên trước đám đông
+        ordered_actors = sorted(
+            actor_list,
+            key=lambda item: (2 if item[1] is selected_ref else (1 if item[1] is hovered_ref else 0)),
+        )
+        pulse = 0.5 + 0.5 * math.sin(self.time * 6.5)
+        self._visible_npcs = []
+        for ex, e, pose, eface, fr in ordered_actors:
             sx = int(ex - cam)
             if -40 <= sx <= VW + 40:
                 style = self.atlas.actor_style(st, e)
                 sp = self.atlas.actor_sprite(style, pose, fr, eface)
                 sw, sh = sp.get_size()
+                is_sel = e is selected_ref
+                is_hov = (e is hovered_ref) and not is_sel
+                self._visible_npcs.append((ex, e, is_sel, is_hov))
+                if is_sel or is_hov:
+                    if st.hostile(e):
+                        rim_col = (255, 185, 185) if is_sel else (255, 130, 130)
+                        aura_col = (255, 92, 92)
+                    elif is_sel:
+                        rim_col = (255, 254, 232) if pulse > 0.35 else (255, 240, 168)
+                        aura_col = (255, 226, 122)
+                    else:
+                        rim_col = (218, 248, 255)
+                        aura_col = (128, 218, 255)
+                    # Quầng hào quang sáng rõ tỏa quanh thân NPC + vòng sáng nổi bật dưới chân
+                    glow_big = self.atlas.glow(28 if is_sel else 22, aura_col, int(115 + 35 * pulse) if is_sel else 75)
+                    sc.blit(glow_big, (sx - (28 if is_sel else 22), GROUND_Y - sh // 2 - (26 if is_sel else 20)), special_flags=pg.BLEND_RGB_ADD)
+                    ring_w = 22 if is_sel else 18
+                    ring_surf = pg.Surface((ring_w + 6, 10), pg.SRCALPHA)
+                    pg.draw.ellipse(ring_surf, (*aura_col, 95 if is_sel else 65), (2, 2, ring_w + 2, 6))
+                    pg.draw.ellipse(ring_surf, (*rim_col, 245), (3, 3, ring_w, 4), 1)
+                    sc.blit(ring_surf, (sx - ring_w // 2 - 3, GROUND_Y - 3))
+                    out_sp = self._outline_sprite(sp, rim_col, aura_col)
+                    sc.blit(out_sp, (sx - sw // 2 - 2, GROUND_Y - sh + 1))
                 sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
+                if is_sel:
+                    # Vài hạt sáng hào quang bay nhẹ quanh NPC đang chọn
+                    for si in range(3):
+                        phase_s = (self.time * 1.4 + si * 0.33) % 1.0
+                        px_s = sx + int(math.sin(self.time * 4.0 + si * 2.1) * 9)
+                        py_s = int(GROUND_Y - 6 - phase_s * (sh - 4))
+                        if 0 <= px_s < VW and 0 <= py_s < VH:
+                            sc.set_at((px_s, py_s), (255, 254, 232))
                 c = e.character
                 if (st.hostile(e) or c.health < c.health_max) and not e.dying:
                     bw = 18
@@ -1206,11 +1297,12 @@ class PixelWorld:
             sw, sh = sp.get_size()
             sc.blit(sp, (psx - sw // 2, GROUND_Y - sh + 3))
 
-        # Mũi tên nhỏ nhấp nhô trên đầu mục tiêu tương tác gần nhất (dễ nhận biết cực chuẩn)
-        if self.nearest is not None and not self.app.modals and not in_fight:
+        # Mũi tên viền đậm nhấp nhô trên đầu vật thể không phải NPC (NPC đã có phím [E] nổi trên đầu)
+        if self.nearest is not None and self.nearest.kind not in ("npc", "dying") and not self.app.modals and not in_fight:
             nx = int(self.nearest.wx - cam)
             if 6 <= nx <= VW - 6:
-                ny = GROUND_Y - 52 + int(math.sin(self.time * 6.0) * 2)
+                ny = GROUND_Y - 50 + int(math.sin(self.time * 6.0) * 2)
+                pg.draw.polygon(sc, PAL["outline"], [(nx - 5, ny - 1), (nx + 5, ny - 1), (nx, ny + 6)])
                 pg.draw.polygon(sc, PAL["gold_h"], [(nx - 3, ny), (nx + 3, ny), (nx, ny + 4)])
 
         # 9. Hạt bụi chân ngựa / bước chạy + đồng xu rơi trên bờ kè & xu đang bay kiểu Kingdom!
@@ -1281,6 +1373,30 @@ class PixelWorld:
         # 16. Lớp HUD tối giản Kingdom Two Crowns (túi tiền vàng + bản đồ local rõ nét)
         if show_hud:
             self._draw_kingdom_hud(rect, cv, st, cam)
+
+    def _outline_sprite(self, sp, rim_color: tuple[int, int, int], aura_color: tuple[int, int, int] | None = None):
+        """Tạo viền sáng 2 lớp (hào quang ngoài mềm 2px + viền trong sáng rực 1px) quanh dáng NPC đang chọn."""
+        acol = aura_color or rim_color
+        key = (id(sp), rim_color, acol)
+        cached = self._outline_cache.get(key)
+        if cached is not None:
+            return cached
+        pg = self.pg
+        sw, sh = sp.get_size()
+        mask = pg.mask.from_surface(sp)
+        out = pg.Surface((sw + 4, sh + 4), pg.SRCALPHA)
+        # Lớp hào quang ngoài 2px bán trong suốt
+        sil_outer = mask.to_surface(setcolor=(*acol, 128), unsetcolor=(0, 0, 0, 0))
+        for ox, oy in ((0, 2), (4, 2), (2, 0), (2, 4), (1, 1), (3, 1), (1, 3), (3, 3)):
+            out.blit(sil_outer, (ox, oy))
+        # Lớp viền sát thân 1px sáng rực nổi bật
+        sil_inner = mask.to_surface(setcolor=(*rim_color, 255), unsetcolor=(0, 0, 0, 0))
+        for ox, oy in ((1, 2), (3, 2), (2, 1), (2, 3)):
+            out.blit(sil_inner, (ox, oy))
+        if len(self._outline_cache) > 128:
+            self._outline_cache.clear()
+        self._outline_cache[key] = out
+        return out
 
     def _draw_sky_life(self, sc, phase: str, wid: str, cam: float) -> None:
         pg = self.pg
@@ -1464,30 +1580,23 @@ class PixelWorld:
             self._pill(cv, tr, (14, 18, 26, 225), "bad" if has_foe else "item", 6)
             cv.text(tip, tr.x + 9, tr.y + 4, "bad" if has_foe else "title", 12, True)
 
-        # --- Góc trên phải: Túi tiền Kingdom Two Crowns hoạt họa 4 mệnh giá (Đồng · Bạc · Vàng · Kim cương) ---
-        pouch_raw = self.atlas.coin_pouch(st.scrap)
-        bounce = math.sin(self._pouch_bounce * 22.0) * (self._pouch_bounce * 12.0) if self._pouch_bounce > 0 else 0.0
-        scale_j = 1.0 + (0.14 * math.sin(self._pouch_bounce * 18.0) if self._pouch_bounce > 0 else 0.0)
-        pw = max(36, int(round(48 * scale_j)))
-        ph = max(42, int(round(56 * scale_j)))
-        pouch_big = pg.transform.scale(pouch_raw, (pw, ph))
-        pouch_rect = pg.Rect(rect.right - 66, rect.y + 8, 56, 74)
-        if self._pouch_flash > 0:
-            glow_r = pg.Rect(pouch_rect.x - 3, pouch_rect.y - 2, pouch_rect.w + 6, 60)
-            self._pill(cv, glow_r, (236, 192, 74, int(min(115, self._pouch_flash * 140))), "item", 12)
-        cv.surface.blit(pouch_big, (pouch_rect.centerx - pw // 2, pouch_rect.y + int(bounce)))
+        # --- Góc trên phải: Túi tiền vật lý Kingdom Two Crowns (đồng xu & kim cương rơi vào / bay ra thực) ---
+        pouch_x = rect.right - POUCH_W - 12
+        pouch_y = rect.y + 6
+        hit_rect = pg.Rect(pouch_x, pouch_y, POUCH_W, POUCH_H + 18)
+        pouch_rect = self.pouch.draw(pg, cv.surface, pouch_x, pouch_y, hovered=cv.hover(hit_rect))
         q_txt = currency.fmt(st.scrap, compact=True)
         qw = cv.size_of(q_txt, 12, True)[0]
         qx = min(rect.right - qw - 8, pouch_rect.centerx - qw // 2)
-        cv.text(q_txt, qx + 1, pouch_rect.y + 58, (8, 10, 14), 12, True)
-        cv.text(q_txt, qx, pouch_rect.y + 57, "item", 12, True)
-        cv.hit(pouch_rect, lambda: setattr(self, "pouch_open", not self.pouch_open), "pouch:toggle")
+        cv.text(q_txt, qx + 1, pouch_rect.bottom + 2, (8, 10, 14), 12, True)
+        cv.text(q_txt, qx, pouch_rect.bottom + 1, "item", 12, True)
+        cv.hit(hit_rect, lambda: setattr(self, "pouch_open", not self.pouch_open), "pouch:toggle")
 
         # Khay chi tiết túi tiền 4 mệnh giá khi bấm vào túi (chọn mệnh giá thả xu 1-4 & xem tỷ giá)
         if self.pouch_open:
             parts = currency.breakdown(st.scrap)
             tray_w, tray_h = 330, 152
-            tray = pg.Rect(rect.right - tray_w - 14, rect.y + 86, tray_w, tray_h)
+            tray = pg.Rect(rect.right - tray_w - 14, hit_rect.bottom + 6, tray_w, tray_h)
             self._pill(cv, tray, (14, 18, 26, 236), "item", 9)
             cv.text(f"TÚI TIỀN · {currency.fmt(st.scrap)}", tray.x + 12, tray.y + 8, "item", 13, True)
             cv.text("1 KC = 5 Vàng · 1 Vàng = 5 Bạc · 1 Bạc = 10 Đồng", tray.x + 12, tray.y + 27, "muted", 11)
@@ -1587,10 +1696,19 @@ class PixelWorld:
         cv.text(g_txt, cx_g, sr.y + 4, "good" if guards else "warn", 12, True)
         cv.hit(sr, lambda: self.app.go("camp", tab="team"), "status:guards")
 
+        # Nút xuống phương tiện / ngựa khi đang cưỡi
+        if st.vehicle is not None and not in_fight and not st.game_over:
+            dlbl = f"Xuống {st.vehicle.name}"
+            dw = cv.size_of(dlbl, 12, True)[0] + 16
+            dr = pg.Rect(sr.x - dw - 6, rect.y + 46, dw, 24)
+            self._pill(cv, dr, (36, 46, 62, 215) if cv.hover(dr) else (16, 20, 28, 195), "item", 6)
+            cv.text(dlbl, dr.x + 8, dr.y + 4, "item", 12, True)
+            cv.hit(dr, self.app.act(lambda: st.command("interact")), "vehicle:dismount")
+
         if self.app.settings.show_fps:
             fps_txt = f"{int(round(self.app.fps_now))}/{self.app.settings.fps_limit} FPS · {self.app.frame_ms:.1f}ms"
             fw = cv.size_of(fps_txt, 12)[0] + 14
-            fr = pg.Rect(rect.right - fw - 14, rect.y + 78, fw, 22)
+            fr = pg.Rect(rect.right - fw - 14, hit_rect.bottom + 6, fw, 22)
             self._pill(cv, fr, (14, 18, 24, 190), "good" if self.app.frame_ms < 12 else "warn", 5)
             cv.text(fps_txt, fr.x + 7, fr.y + 3, "good" if self.app.frame_ms < 12 else "warn", 12)
 
@@ -1601,24 +1719,65 @@ class PixelWorld:
             if rect.x <= fx <= rect.right - 20:
                 cv.text(f.text, fx - 12, fy, f.color, 16, True)
 
-        # Gợi ý tương tác + Ô thả xu nổi kiểu Kingdom Two Crowns ngay trên đầu đối tượng gần nhất
+        # Tên các NPC hiển thị gọn bên dưới chân (tự tách hàng nếu đứng sát nhau để không chồng chữ)
+        if self._visible_npcs and not self.app.modals:
+            # Ưu tiên đặt tên NPC đang chọn ở hàng trên cùng sát chân trước
+            placed: list[tuple[int, int, int]] = []  # (x0, x1, row)
+            base_ny = rect.y + int((GROUND_Y + 5) * sy_scale)
+            for ex, e, is_sel, is_hov in sorted(self._visible_npcs, key=lambda t: (0 if t[2] else (1 if t[3] else 2), t[0])):
+                nx = rect.x + int((ex - cam) * sx_scale)
+                if not (rect.x + 16 <= nx <= rect.right - 16):
+                    continue
+                n_txt = e.name
+                fsz = 12 if is_sel else 11
+                nw = cv.size_of(n_txt, fsz, is_sel)[0] + 10
+                x0 = max(rect.x + 6, min(rect.right - nw - 6, nx - nw // 2))
+                x1 = x0 + nw
+                row = 0
+                while any(r == row and not (x1 + 4 < px0 or x0 > px1 + 4) for px0, px1, r in placed) and row < 3:
+                    row += 1
+                placed.append((x0, x1, row))
+                ny = base_ny + row * 19
+                nr = pg.Rect(x0, ny, nw, 17)
+                if is_sel:
+                    bcol = "bad" if st.hostile(e) else "item"
+                    self._pill(cv, nr, (14, 18, 26, 220), bcol, 5)
+                    cv.text(n_txt, nr.x + 5, nr.y + 1, "bad" if st.hostile(e) else "item", fsz, True)
+                else:
+                    self._pill(cv, nr, (10, 14, 20, 155), "line" if is_hov else None, 4)
+                    cv.text(n_txt, nr.x + 5, nr.y + 1, "title" if is_hov else (216, 224, 236), fsz, is_hov)
+
+        # Gợi ý tương tác: với NPC chỉ hiện phím [E] gọn trên đầu (bấm mở popup đối thoại); đồ vật hiện đầy đủ
         if self.nearest is not None and not self.app.modals and not in_fight:
             it = self.nearest
             ix = rect.x + int((it.wx - cam) * sx_scale)
-            iy = rect.y + int((it.wy - 66) * sy_scale)
-            tag = f"[E] {it.label} — {it.name}"
-            extra_w = 22 if it.cost > 0 else 0
-            bw = cv.size_of(tag, 14, True)[0] + 20 + extra_w
-            bx = max(rect.x + 12, min(rect.right - bw - 12, ix - bw // 2))
-            by = max(rect.y + 114 if it.cost > 0 else rect.y + 88, min(rect.bottom - 140, iy))
-            br = pg.Rect(bx, by, bw, 28)
-            self._pill(cv, br, (14, 18, 26, 224), it.accent, 7)
-            tx_off = br.x + 10
-            if it.cost > 0:
-                cv.surface.blit(self.atlas.icon("coin"), (br.x + 8, br.y + 6))
-                tx_off += 20
-            cv.text(tag, tx_off, br.y + 5, "title", 14, True)
-            cv.hit(br, it.act, it.label)
+            is_npc = it.kind in ("npc", "dying")
+            if is_npc:
+                bob = int(math.sin(self.time * 6.0) * 3)
+                bw, bh = 28, 26
+                bx = max(rect.x + 12, min(rect.right - bw - 12, ix - bw // 2))
+                by = max(rect.y + 110 if it.cost > 0 else rect.y + 84,
+                         min(rect.bottom - 140, rect.y + int((it.wy - 56) * sy_scale) + bob))
+                br = pg.Rect(bx, by, bw, bh)
+                self._pill(cv, br, (16, 20, 28, 236), "item", 6)
+                ew = cv.size_of("E", 14, True)[0]
+                cv.text("E", br.centerx - ew // 2, br.y + 4, "item", 14, True)
+                cv.hit(br, it.act, "interact:e")
+            else:
+                iy = rect.y + int((it.wy - 66) * sy_scale)
+                tag = f"[E] {it.label} — {it.name}"
+                extra_w = 22 if it.cost > 0 else 0
+                bw = cv.size_of(tag, 14, True)[0] + 20 + extra_w
+                bx = max(rect.x + 12, min(rect.right - bw - 12, ix - bw // 2))
+                by = max(rect.y + 114 if it.cost > 0 else rect.y + 88, min(rect.bottom - 140, iy))
+                br = pg.Rect(bx, by, bw, 28)
+                self._pill(cv, br, (14, 18, 26, 224), it.accent, 7)
+                tx_off = br.x + 10
+                if it.cost > 0:
+                    cv.surface.blit(self.atlas.icon("coin"), (br.x + 8, br.y + 6))
+                    tx_off += 20
+                cv.text(tag, tx_off, br.y + 5, "title", 14, True)
+                cv.hit(br, it.act, it.label)
 
             # Ô đồng xu nổi kiểu Kingdom phía trên đối tượng có thể trả tiền trực tiếp bằng [S/↓]!
             if it.cost > 0 and it.pay_act is not None:

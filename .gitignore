@@ -13,3 +13,4 @@ crashlogs/
 *.egg-info/
 settings.json
 character_preview/
+in_game_preview/

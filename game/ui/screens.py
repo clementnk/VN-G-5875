@@ -10,7 +10,7 @@ Thay thế 13 màn bảng biểu Football Manager cũ bằng 5 cửa sổ gộp 
 
 from __future__ import annotations
 
-from game.ui.widgets import Btn, Buttons, Gap, H, P, Page
+from game.ui.widgets import Btn, Buttons, Gap, P, Page
 
 DRAWERS = ("bag", "camp", "world", "map", "system")
 
@@ -89,26 +89,12 @@ def _world(app) -> Page:
         ("log", "Nhật ký"),
     )
 
-    def news_sub(sub_tab: str):
-        def run(a):
-            old = a.params
-            a.params = {"tab": sub_tab}
-            try:
-                p = screens_world.news(a)
-                # Bỏ hàng nút tab trùng của screens_world.news để dùng thanh tab chung gọn gàng
-                if p.blocks and isinstance(p.blocks[0], Buttons):
-                    p.blocks = p.blocks[1:]
-                return p
-            finally:
-                a.params = old
-        return run
-
     builders = {
         "quests": screens_world.quests,
-        "factions": news_sub("factions"),
-        "chronicle": news_sub("chronicle"),
-        "ranking": news_sub("ranking"),
-        "rumors": news_sub("rumors"),
+        "factions": lambda a: screens_world.news(a, tab="factions"),
+        "chronicle": lambda a: screens_world.news(a, tab="chronicle"),
+        "ranking": lambda a: screens_world.news(a, tab="ranking"),
+        "rumors": lambda a: screens_world.news(a, tab="rumors"),
         "log": _log_page,
     }
     return _tabbed(app, "Thế sự · Chính trị & Lịch sử", "world", tabs, "quests", builders)

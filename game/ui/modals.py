@@ -105,15 +105,40 @@ def event(app) -> Page:
 
 # --- người, nhắm bắn ------------------------------------------------------------------------------
 
+def _npc_greeting(st, e) -> str:
+    """Lời chào ngắn tự nhiên mở đầu hộp thoại tương tác với NPC."""
+    from game import camps, companions as comp, tavern
+    if e.dying:
+        return "“Cứu... cứu tôi với...”"
+    if e in st.allies:
+        return "“Tôi luôn sẵn sàng nghe lệnh!”"
+    if st.hostile(e):
+        return "“Đứng lại! Ngươi muốn gì ở đây?”"
+    role = getattr(e, "role", "")
+    if role == camps.MERCHANT:
+        return "“Mời khách ghé sạp xem hàng! Cần mua bán gì cứ chọn.”"
+    if tavern.is_staff(e):
+        return "“Quán đang có vài việc cần người làm, khách muốn xem bảng nhiệm vụ chứ?”"
+    if comp.can_hire_guard(st, e):
+        return "“Nếu trả đủ tiền công, tôi sẵn sàng đi theo làm hộ vệ bảo vệ bạn!”"
+    if e.attitude == "friendly":
+        return "“Rất vui gặp lại bạn! Cần tôi giúp gì không?”"
+    if role == camps.GUARD:
+        return "“Giữ trật tự quanh đây. Bạn cần hỏi chuyện gì?”"
+    return "“Chào bạn. Có chuyện gì muốn trao đổi không?”"
+
+
 def person(e):
     def build(app) -> Page:
-        from game import companions as comp
+        from game import companions as comp, currency
         from game.ui import hub
         st = app.state
         if e not in st.enemies and e not in st.allies:
             raise Closed
         tag, col = hub.person_tag(st, e)
         pg = Page(e.name, width=680, subtitle=tag)
+        if e.active or e.dying:
+            pg.add(P(_npc_greeting(st, e), "item" if not st.hostile(e) else "bad"), Gap(4))
         for text, c in hub.person_lines(st, e, full=True):
             pg.add(P(text, c))
         pg.add(Gap(6))
@@ -130,15 +155,17 @@ def person(e):
                 cost = comp.hire_cost(st, e)
                 limit = st.data.settlements["max_companions"]
                 ok = len(st.companions()) < limit and st.scrap >= cost
-                note = "" if ok else (f"Đã đủ {limit} hộ vệ" if len(st.companions()) >= limit else f"Cần {cost} quan")
-                btns.append(Btn(f"Thuê làm hộ vệ ({cost} quan)", _then_close(app, lambda e=e: st.command("hire", e)),
+                note = "" if ok else (f"Đã đủ {limit} hộ vệ" if len(st.companions()) >= limit else f"Cần {currency.fmt(cost, True)}")
+                btns.append(Btn(f"Thuê làm hộ vệ ({currency.fmt(cost, True)})", _then_close(app, lambda e=e: st.command("hire", e)),
                                 ok, note, kind="primary" if ok else ""))
             if hub.can_talk(st, e):
                 btns.append(Btn(hub.talk_label(st, e), _then_close(app, lambda: hub.do_talk(app, e)),
                                 kind="primary" if not comp.can_hire_guard(st, e) else ""))
             btns += hub.attack_btns(app, e)
+        btns.append(Btn("Rời đi", app.close_modal))
         pg.add(Buttons(btns))
         return pg
+    build.key = f"person:{id(e)}"
     return build
 
 
@@ -150,34 +177,7 @@ def _then_close(app, fn):
     return run
 
 
-AIM_PARTS = ("torso", "head", "arms", "legs")
-
-
-def aim(e):
-    def build(app) -> Page:
-        from game.combat import body_part
-        st = app.state
-        if not e.active:
-            raise Closed
-        pg = Page(f"Nhắm vào {e.name}", width=520,
-                  subtitle="Nhắm đầu khó trúng hơn nhưng đau hơn; nhắm tay làm rơi vũ khí, nhắm chân làm chậm.")
-        btns = []
-        for part in AIM_PARTS:
-            name = body_part(st.player.character, part)["name"]
-            label = name.capitalize() + (" (đang nhắm)" if part == st.aim_part else "")
-            if st.hostile(e):
-                fn = _then_close(app, lambda part=part: areas.strike(st, e, part))
-            else:
-                def fn(part=part):
-                    app.close_modal()
-                    app.modal(confirm_attack(e, part))
-            btns.append(Btn(label, fn, kind="danger" if st.hostile(e) else ""))
-        pg.add(Buttons(btns, cols=2))
-        return pg
-    return build
-
-
-def confirm_attack(e, part=None, throw=False):
+def confirm_attack(e):
     def build(app) -> Page:
         st = app.state
         if not e.active:
@@ -595,32 +595,7 @@ def travel_report(report):
     return build
 
 
-# --- chợ, tin đồn -------------------------------------------------------------------------------------
-
-def market(app) -> Page:
-    from game import economy, regions
-    st = app.state
-    m = economy.market(st)
-    pg = Page(f"Giá chợ · {st.region['name']}", width=820)
-    if m is None:
-        pg.add(P("Ở đây không có chợ.", "muted"))
-        return pg
-    near = regions.neighbors(st.data, st.region_id)[:3]
-    pg.subtitle = (f"Dân {m.population:.0f} người · tiền trong dân {m.cash:.0f} quan tiền · đồ cũ còn {m.ruins}. "
-                   f"So giá với: {', '.join(st.data.regions[r]['name'] for r in near)}.")
-    goods = sorted(set(m.stock) | set(st.data.economy["consumption"]),
-                   key=lambda i: (-m.shortage.get(i, 0.0), st.data.items[i]["name"]))
-    rows = []
-    for iid in goods:
-        short = m.shortage.get(iid, 0.0)
-        mark = "THIẾU" if short > 0.5 else "ít" if short > 0.2 else ""
-        other = " · ".join(f"{st.data.regions[r]['name']} {economy.price(st, iid, r)}" for r in near)
-        rows.append(Row(st.data.items[iid]["name"], [(f"có {m.stock.get(iid, 0)} · vùng bên: {other}", "muted")],
-                        tag=f"giá {economy.price(st, iid)}" + (f" · {mark}" if mark else ""),
-                        tag_col="bad" if short > 0.5 else "accent"))
-    pg.add(*rows)
-    return pg
-
+# --- tin đồn ------------------------------------------------------------------------------------------
 
 def rumors(app) -> Page:
     from game import rumors as rm

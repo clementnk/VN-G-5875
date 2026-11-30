@@ -385,3 +385,112 @@ def test_display_settings_fps_cap_presets_and_persistence(tmp_path):
         a.settings.apply_preset(preset)
         a.pixel.update(0.016)
         a.frame()
+
+
+def test_coin_pouch_physics_gain_and_spend(tmp_path):
+    """Túi tiền vật lý Kingdom Two Crowns: nhận tiền -> xu rơi vào nằm cùng xu cũ; tiêu tiền -> đúng loại xu bay ra."""
+    from collections import Counter
+    from game.ui.coin_pouch import CX, CY, RX, RY
+
+    s, a = _app(42, tmp_path)
+    # Đặt số dư ban đầu 62 (1 Vàng + 1 Bạc + 2 Đồng = 4 xu nằm sẵn trong túi)
+    s.scrap = 62
+    a.pixel.reset_for_state(s)
+    pouch = a.pixel.pouch
+    assert Counter(c.denom for c in pouch.inside_coins) == Counter({"gold": 1, "silver": 1, "copper": 2})
+    assert not pouch.falling_coins and not pouch.flying_out_coins
+
+    # 1. Nhận thêm 260 (1 Kim cương + 1 Bạc): đúng 2 đồng rơi từ trên miệng túi xuống
+    s.scrap += 260
+    a.pixel.update(0.016)
+    assert Counter(c.denom for c in pouch.falling_coins) == Counter({"diamond": 1, "silver": 1})
+
+    # Mô phỏng ~1.2 giây vật lý để 2 đồng rơi hẳn vào khoang bụng túi và nằm yên cùng 4 đồng cũ
+    for _ in range(60):
+        a.pixel.update(0.02)
+    assert not pouch.falling_coins
+    assert Counter(c.denom for c in pouch.inside_coins) == Counter({"diamond": 1, "gold": 1, "silver": 2, "copper": 2})
+    # Mọi đồng xu đều nằm gọn trong lòng túi da
+    for c in pouch.inside_coins:
+        assert abs(c.x - CX) <= RX + 2.0 and abs(c.y - CY) <= RY + 2.0
+
+    # 2. Tiêu 300 (1 Kim cương + 1 Vàng): đúng 1 kim cương và 1 vàng bật bay ra khỏi túi!
+    s.scrap -= 300
+    a.pixel.update(0.016)
+    assert Counter(c.denom for c in pouch.flying_out_coins) == Counter({"diamond": 1, "gold": 1})
+    # Sau ~1 giây bay ra khỏi túi, chỉ còn lại 22 (2 Bạc + 2 Đồng) nằm bên trong
+    for _ in range(55):
+        a.pixel.update(0.02)
+    assert not pouch.flying_out_coins
+    assert Counter(c.denom for c in pouch.inside_coins) == Counter({"silver": 2, "copper": 2})
+    a.frame()
+
+
+def test_character_subtabs_save_coin_refund_and_vehicle_dismount(tmp_path):
+    """Hồi quy 3 lỗi đã sửa: tab con Nhân vật, hoàn xu rơi đất khi lưu game, và nút xuống xe."""
+    s, a = _app(42, tmp_path)
+
+    # 1. Tab con Chỉ số / Kỹ năng / Talent trong Hành trang không bị đá về Túi đồ
+    a.go("bag", tab="char")
+    a.frame()
+    assert a.view == "bag" and a.params.get("tab") == "char"
+    assert a.click_label("Kỹ năng")
+    assert a.view == "bag" and a.params.get("tab") == "char" and a.params.get("sub") == "skill"
+    assert a.click_label("Chỉ số")
+    assert a.view == "bag" and a.params.get("tab") == "char" and a.params.get("sub") == "attribute"
+
+    # 2. Thả xu ra đường rồi lưu game -> xu tự thu hồi vào state.scrap, không bị mất tiền!
+    a.go("hub")
+    a.frame()
+    a.pixel.nearest = None
+    s.scrap = 100
+    a.pixel.reset_for_state(s)
+    a.pixel.select_denom("gold")
+    assert a.pixel.toss_coin()
+    assert s.scrap == 50 and len(a.pixel.ground_coins) == 1
+    assert a.try_save()
+    assert s.scrap == 100 and len(a.pixel.ground_coins) == 0
+
+    # 3. Đang cưỡi xe có nút xuống xe trên HUD
+    v = Vehicle.from_data(DATA, "xe_may", *s.player.pos, 30)
+    s.vehicles.append(v)
+    s.vehicle = v
+    a.frame()
+    assert "vehicle:dismount" in a.labels()
+    assert a.click_label("vehicle:dismount")
+    assert s.vehicle is None
+
+
+def test_pouch_large_amount_10000_no_overflow_and_npc_highlight(tmp_path):
+    """Kiểm thử túi tiền chứa 10.000 xu / 10.000 kim cương không bị tràn & highlight NPC đang chọn."""
+    from game.ui.coin_pouch import CX, CY, MAX_VISIBLE, NECK_Y, RX, RY
+
+    s, a = _app(42, tmp_path)
+    pouch = a.pixel.pouch
+
+    # 1. 10.000 đồng (40 kim cương) và 2.500.000 đồng (10.000 kim cương): xếp 3 lớp chiều sâu, tuyệt đối không tràn
+    for huge in (10_000, 2_500_000):
+        s.scrap = huge
+        a.pixel.reset_for_state(s)
+        for _ in range(40):
+            a.pixel.update(0.02)
+        inside = pouch.inside_coins
+        assert 1 <= len(inside) <= MAX_VISIBLE
+        assert len({c.layer for c in inside}) >= 2  # Phân bố nhiều lớp chiều sâu
+        for c in inside:
+            assert c.y >= NECK_Y + c.radius
+            erx, ery = RX - c.radius + 1.0, RY - c.radius + 1.0
+            assert ((c.x - CX) / erx) ** 2 + ((c.y - CY) / ery) ** 2 <= 1.08
+
+    # 2. Highlight NPC đang chọn: đứng gần NPC -> tạo viền outline sắc nét không lỗi
+    camp = next((ar for ar in areas.areas(s) if not ar.blocked and areas.people(s, ar)), None)
+    assert camp is not None
+    areas.enter(s, camp.index)
+    a.modals.clear()
+    a.pixel._sync_layout(s, snap=True)
+    a.frame()
+    npc = next(e for e in areas.people(s, camp) if e not in s.allies)
+    a.pixel.player_x = a.pixel._actor_x[id(npc)] - 18.0
+    a.frame()
+    assert a.pixel.nearest is not None and a.pixel.nearest.ref is npc
+    assert len(a.pixel._outline_cache) >= 1

@@ -375,6 +375,8 @@ class App:
 
     def try_save(self) -> str:
         from game import save as saves
+        if self.state is not None:
+            self.pixel.flush_pending_coins(self.state)
         try:
             return str(saves.save_game(self.state, self.save_path))
         except OSError as e:
@@ -396,7 +398,6 @@ class App:
         cv = self.cv
         cv.surface = self.screen
         cv.hits = []
-        cv.inputs = []
         self._labels = []
         self._drawer_rect = None
         cv.mouse = pg.mouse.get_pos() if not self.headless else (-1, -1)
@@ -469,33 +470,10 @@ class App:
     def _draw_page(self, page: Page, rect) -> None:
         pg, cv = self.pg, self.cv
         inner = pg.Rect(rect.x + 24, rect.y + 18, rect.w - 48, rect.h - 28)
-        y = inner.y
-        cv.text(page.title, inner.x, y, "title", 24, True)
-        y += cv.line_h(24) + 2
-        if page.subtitle:
-            for line in cv.wrap(page.subtitle, inner.w, 14):
-                cv.text(line, inner.x, y, "muted", 14)
-                y += cv.line_h(14)
-        y += 8
-        body = pg.Rect(inner.x - 4, y, inner.w + 8, max(20, inner.bottom - y))
-        key = self._scroll_key()
-        off = self.scroll.get(key, 0)
-        cv.clip = body
-        self.screen.set_clip(body)
-        cy = y - off
-        for b in page.blocks:
-            cy += b.draw(cv, inner.x, cy, inner.w)
-        self.screen.set_clip(None)
-        cv.clip = None
-        total = cy + off - y
-        limit = max(0, total - body.h + 10)
-        if off > limit:
-            self.scroll[key] = limit
-        if total > body.h:
-            frac = body.h / total
-            bh = max(30, int(body.h * frac))
-            by = body.y + int((body.h - bh) * (off / limit if limit else 0))
-            cv.rect(pg.Rect(body.right - 4, by, 4, bh), "panel3", 2)
+        cv.text(page.title, inner.x, inner.y, "title", 24, True)
+        y = inner.y + cv.line_h(24) + 2
+        body = pg.Rect(inner.x, y, inner.w, max(20, inner.bottom - y))
+        self._draw_body(page, body)
 
     def _draw_modal(self, W: int, H: int) -> None:
         pg, cv = self.pg, self.cv
@@ -530,16 +508,16 @@ class App:
     def _measure(self, page: Page, w: int) -> int:
         pg = self.pg
         cv = self.cv
-        saved = (cv.surface, cv.hits, cv.inputs)
+        saved = (cv.surface, cv.hits)
         mw = max(1, w)
         if self._measure_surf is None or self._measure_surf.get_width() < mw:
             self._measure_surf = pg.Surface((mw, 10))
         cv.surface = self._measure_surf
-        cv.hits, cv.inputs = [], []
+        cv.hits = []
         h = (len(page.subtitle and cv.wrap(page.subtitle, w, 14)) * cv.line_h(14) + 6) if page.subtitle else 0
         for b in page.blocks:
             h += b.draw(cv, 0, h, w)
-        cv.surface, cv.hits, cv.inputs = saved
+        cv.surface, cv.hits = saved
         return h
 
     def _draw_body(self, page: Page, body) -> None:

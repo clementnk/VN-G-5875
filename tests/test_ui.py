@@ -74,9 +74,11 @@ def test_merchant_trade_from_diegetic_world_prompt(tmp_path):
     areas.enter(s, areas.at(s, merchant.pos).index)
     a.after()
     a.frame()
-    # Đứng sát thương nhân trên con đường đi ngang -> hiện gợi ý [E] Mua bán
+    # Đứng sát thương nhân -> chỉ hiện phím [E] trên đầu -> bấm mở popup đối thoại -> chọn Mua bán
     a.pixel.player_x = a.pixel._actor_x[id(merchant)]
     a.frame()
+    assert a.click_label("interact:e")
+    assert any(getattr(m, "key", "").startswith("person:") for m in a.modals)
     assert a.click_label("Mua bán")
     assert any(getattr(m, "key", "").startswith("trade:") for m in a.modals)
     s.scrap = 500

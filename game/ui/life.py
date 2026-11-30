@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from game.loot import gear_label
-from game.ui.widgets import Btn, Buttons, Gap, H, KV, P, Page, Row
+from game.ui.widgets import Btn, Buttons, H, KV, P, Page, Row
 
 
 def _n(fn, *args):

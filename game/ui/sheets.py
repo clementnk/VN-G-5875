@@ -12,7 +12,7 @@ TABS = (("attribute", "Chỉ số"), ("skill", "Kỹ năng"), ("talent", "Talent
 
 
 def _tabs(app, current: str) -> Buttons:
-    return Buttons([Btn(name, (lambda k=key: app.go(app.view, tab=k)), selected=key == current)
+    return Buttons([Btn(name, (lambda k=key: app.go("bag", tab="char", sub=k)), selected=key == current)
                     for key, name in TABS])
 
 
@@ -21,7 +21,9 @@ def character(app) -> Page:
     from game.sex import label as sex_label
     st = app.state
     c = st.player.character
-    tab = app.params.get("tab", "attribute")
+    tab = app.params.get("sub", "attribute")
+    if tab not in ("attribute", "skill", "talent"):
+        tab = "attribute"
     pg = Page("Nhân vật", subtitle=f"{c.name} · {sex_label(st.data, getattr(c, 'sex', ''))} · {st.background_name}")
     info = [("Cấp", f"{c.level} (XP {c.xp}/{xp_for_level(st.data, c.level + 1)})"),
             ("Máu", f"{c.health}/{c.health_max}"), ("Resolve", f"{c.resolve}/{c.resolve_max}"),

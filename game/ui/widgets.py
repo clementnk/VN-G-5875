@@ -56,7 +56,6 @@ class Canvas:
         self.pg = pg
         self.surface = surface
         self.hits: list[tuple[object, Callable, str]] = []
-        self.inputs: list[tuple[object, str]] = []
         self.mouse = (-1, -1)
         self.clip = None
         self._fonts: dict = {}
@@ -248,22 +247,6 @@ class P(Block):
 
 
 @dataclass
-class Spans(Block):
-    """Một dòng nhiều màu: [(chữ, màu)], không ngắt dòng (cắt bớt nếu quá dài)."""
-    parts: list
-    size: str = "body"
-
-    def draw(self, cv, x, y, w):
-        sz = SIZES[self.size]
-        cx = x
-        for text, col in self.parts:
-            if cx >= x + w:
-                break
-            cx += cv.text(text, cx, y, col, sz)
-        return cv.line_h(sz) + 2
-
-
-@dataclass
 class KV(Block):
     """Bảng hai cột: nhãn bên trái, giá trị bên phải."""
     rows: list            # [(nhãn, giá trị, màu giá trị)]
@@ -440,27 +423,6 @@ class Cards(Block):
 
 
 @dataclass
-class Bar(Block):
-    label: str
-    cur: float
-    top: float
-    col: str = "hp"
-    text: str = ""
-
-    def draw(self, cv, x, y, w):
-        pg = cv.pg
-        cv.text(self.label, x, y, "muted", 13)
-        bx, bw = x + 90, max(40, w - 90 - 70)
-        r = pg.Rect(bx, y + 4, bw, 10)
-        cv.rect(r, "panel3", 4)
-        frac = 0 if self.top <= 0 else max(0.0, min(1.0, self.cur / self.top))
-        if frac:
-            cv.rect(pg.Rect(bx, y + 4, max(4, int(bw * frac)), 10), self.col, 4)
-        cv.text(self.text or f"{self.cur:g}/{self.top:g}", bx + bw + 8, y, "text", 13)
-        return cv.line_h(13) + 4
-
-
-@dataclass
 class Gap(Block):
     h: int = 8
 
@@ -491,7 +453,6 @@ class Input(Block):
         if self.focused:
             cv.rect(pg.Rect(r.x + 11 + tw, r.y + 8, 2, 18), "accent")
         cv.hit(r, self.focus, f"input:{self.key}")
-        cv.inputs.append((r, self.key))
         return 42
 
 

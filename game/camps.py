@@ -473,7 +473,7 @@ def buy(state, e, iid: str, tendered: int | None = None) -> bool:
     _settle(state, e, iid, -1, price)
     item_name = state.item_def(iid)["name"]
     if change > 0:
-        state.last_change = (e, change, change_parts, state.turn)
+        state.last_change = (e, change, change_parts, state.turn, "change", paid)
         state.log(f"Bạn đưa {currency.fmt(paid)} mua {item_name} ({currency.fmt(price)}). "
                   f"{e.name} thối lại {currency.fmt(change)}!")
     else:
@@ -499,6 +499,6 @@ def sell(state, e, iid: str) -> bool:
     take_supply(state.supplies, iid)
     e.stock[iid] = e.stock.get(iid, 0) + 1
     _settle(state, e, iid, 1, -price)
-    state.last_change = (e, price, currency.breakdown(price), state.turn)
+    state.last_change = (e, price, currency.breakdown(price), state.turn, "sell", 0)
     state.log(f"Bán {state.item_def(iid)['name']} nhận {currency.fmt(price)}.")
     return True

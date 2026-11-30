@@ -26,7 +26,6 @@ class Flow:
             self.info = {"name": "(file lưu không đọc được)"}
         self.error = ""
         self.builder = None
-        self.history = None
         self.region = self.data.rules["world"]["start_region"]
         self.part = self.data.regions[self.region].get("part", "nam")
         self.hardcore = True

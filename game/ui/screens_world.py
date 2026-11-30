@@ -133,19 +133,15 @@ def attitude(st, fid: str) -> tuple[str, str]:
     return ("thân thiện", "good") if rep >= 20 else ("trung lập", "muted")
 
 
-NEWS_TABS = (("factions", "Các phe"), ("chronicle", "Biên niên sử"), ("ranking", "Bảng xếp hạng"), ("rumors", "Tin đồn về bạn"))
-
-
-def news(app) -> Page:
+def news(app, tab: str | None = None) -> Page:
     st = app.state
     if not st.world:
         return Page("Tin tức, lịch sử", [P("Chỉ có trong thế giới mở.", "muted")])
     from game.history import calendar_year
     h = st.world.history
-    tab = app.params.get("tab", "factions")
+    tab = tab or app.params.get("tab", "factions")
     pg = Page("Tin tức, lịch sử",
               subtitle=f"Năm {calendar_year(st.data, h.years)}. Tin ở xa tới tai bạn chậm, qua người đưa tin, báo chí.")
-    pg.add(Buttons([Btn(name, (lambda k=key: app.go("news", tab=k)), selected=key == tab) for key, name in NEWS_TABS]))
     if tab == "factions":
         _factions(st, pg)
     elif tab == "chronicle":
@@ -256,7 +252,6 @@ def system(app) -> Page:
                     Btn("Bỏ ván", lambda: app.modal(_abandon), kind="danger")]))
     pg.add(H("Tùy chọn chiến đấu"))
     pg.add(Buttons([Btn(f"Tự push khi trượt: {'BẬT' if st.auto_push else 'TẮT'}", app.act(lambda: st.command("push"))),
-                    Btn(f"Tự chọn mục tiêu: {'BẬT' if st.auto_aim else 'TẮT'}", app.act(lambda: st.command("autoaim"))),
                     Btn(f"Chế độ dev (không chết): {'BẬT' if st.dev_mode else 'TẮT'}", app.act(lambda: st.command("dev")))]))
     pg.add(*_graphics_blocks(app))
     return pg

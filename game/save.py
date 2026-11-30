@@ -118,11 +118,17 @@ def save_game(state, path: Path | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Những thứ chỉ sống trong một lệnh (hiệu ứng vừa vẽ) thì bỏ, cờ thoát thì tắt.
     events, fresh, quit_flag = state.events, state.fresh_noises, state.quit
+    had_lc = hasattr(state, "last_change")
+    lc_val = getattr(state, "last_change", None)
     state.events, state.fresh_noises, state.quit = [], [], False
+    if had_lc:
+        state.last_change = None
     try:
         body = zlib.compress(dumps_state(state), 6)
     finally:
         state.events, state.fresh_noises, state.quit = events, fresh, quit_flag
+        if had_lc:
+            state.last_change = lc_val
     from game.save_stats import stats_of
     header = {"version": VERSION, "data": data_fingerprint(),
               "saved_at": datetime.datetime.now().isoformat(timespec="seconds"), **summary(state)}

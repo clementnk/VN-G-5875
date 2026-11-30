@@ -2,17 +2,8 @@
 
 from __future__ import annotations
 
-from game import dates
-
 BAD_WORDS = ("mất ", "bị ", "chết", "gục", "trúng", "thù địch", "phục kích", "chảy máu", "kẻ địch", "đánh bạn")
 GOOD_WORDS = ("được ", "hồi ", "lên cấp", "thành công", "cảm tình +", "lấy:", "nhận ")
-
-
-def date_line(state) -> str:
-    if not state.climate:
-        return f"Lượt {state.turn}"
-    c = state.climate
-    return f"{dates.text(dates.today(state), weekday=True)} · {c.clock} · {c.phase_name.lower()}"
 
 
 def wait_turns(app, turns: int, why: str = "") -> None:
