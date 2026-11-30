@@ -128,13 +128,6 @@ def person(e):
             if hub.can_talk(st, e):
                 btns.append(Btn(hub.talk_label(st, e), _then_close(app, lambda: hub.do_talk(app, e)), kind="primary"))
             btns += hub.attack_btns(app, e)
-            from game import business
-            mine = [b for b in business.get(st).businesses if b.region == st.region_id and b.kind != "dorm"]
-            if mine and hub.can_hire(st, e):
-                for b in mine:
-                    btns.append(Btn(f"Mời về làm ở {b.name}",
-                                    _then_close(app, lambda b=b: areas.approach(st, e.pos, 1)
-                                                and st.command("biz", "hire_actor", b.id, e.pos))))
         pg.add(Buttons(btns))
         return pg
     return build
@@ -694,31 +687,22 @@ def _exit(app) -> None:
 # --- trợ giúp --------------------------------------------------------------------------------------
 
 HELP = [
-    ("Cách chơi", [
-        "Mỗi vùng (huyện, tỉnh) chia thành nhiều khu: đồng lúa, xóm, rừng, bến sông, chốt của các phe... Bấm vào một khu "
-        "ở màn Khu vực là tới đó, tốn ít phút đi đường. Trên đường có thể bị phục kích, nhất là ở rừng, ban đêm, vùng nguy hiểm.",
-        "Trong khu có danh sách người và đồ vật. Bấm Nói chuyện, Mua bán, Tấn công, Lục, Nhặt... ngay trên dòng đó; "
-        "bấm Chi tiết để xem kỹ một người và mọi việc làm được với họ.",
-        "Mỗi ngày có hai cơ hội xảy ra chuyện bất ngờ (tầm 9 giờ sáng và 7 giờ tối): người ăn xin, kẻ móc túi, cướp chặn "
-        "đường, lính khám xét, mời rượu... Mỗi chuyện có vài cách xử, có cách phải tung kỹ năng.",
-        "Thanh trên cùng cho thời gian trôi: chờ 1 giờ, nghỉ tới buổi sau, Sống qua ngày (1 ngày tới 1 mùa). Có chuyện thì tự dừng.",
+    ("Đi ngang & Tương tác (Kingdom Two Crowns)", [
+        "Dùng phím A / D (hoặc ← / →, giữ Shift để chạy / phi ngựa) hoặc bấm chuột thẳng lên con đường để đi qua các khu vực trong vùng.",
+        "Tới gần dân làng, thương nhân, quán trọ, hòm đồ, bãi dựng trại, ngựa/xe hay cột ranh giới vùng rồi nhấn E / S / ↓ / Space (hoặc bấm trực tiếp) để tương tác.",
+        "Bấm chuột phải vào bất kỳ NPC nào để xem chi tiết, đánh giá thực lực hoặc tấn công.",
+        "Dải chấm nhỏ góc trên trái là các khu trong vùng (vàng: nơi bạn đứng, đỏ: có kẻ địch). Bấm thẳng vào chấm để đi nhanh.",
     ]),
-    ("Giao tranh", [
-        "Có kẻ địch thì màn Khu vực hiện bảng Giao tranh. Mỗi việc (đánh, bắn, nhắm, ném, thủ thế, thuyết phục) tốn một lượt "
-        "và kẻ địch cũng ra tay. Đánh gần mà chưa tới thì bạn tự áp sát.",
-        "Bỏ chạy sang khu khác phải tung Di chuyển; hỏng thì kẻ địch được đánh thêm. Súng cần đạn; hết đạn thì đánh tay không.",
-        "Đánh người trung lập phải xác nhận. Ai thấy sẽ kể lại, có khi chạy đi báo lính canh.",
+    ("Giao tranh & Thế giới sống (A-Life)", [
+        "Gặp kẻ địch, thanh Giao tranh nổi lên ngay đáy màn hình: Bắn / Đánh, Nhắm bộ phận (Đầu/Tay/Chân), Ném, Thuyết phục, Thủ thế hoặc Bỏ chạy.",
+        "Thế giới chạy mô phỏng A-Life xuyên suốt 61 vùng Việt Nam (1858–1975): phe phái đánh chiếm nhau, lịch sử đổi được nếu đủ ảnh hưởng, nhân chứng tố giác tội phạm, tin đồn và tin tức lan truyền thật.",
     ]),
-    ("Đời sống", [
-        "Nhân vật: tiêu điểm chỉ số, kỹ năng, talent khi lên cấp. Túi đồ: cầm, mặc, dùng, xem kỹ, phân rã. Chế tạo từ nguyên liệu.",
-        "Sức khỏe: chữa vết thương theo bộ phận. Gia đình: mai mối, con cái, cho con đi học, chọn người nối dõi.",
-        "Kinh doanh: mở cửa hàng, xưởng, thuê người làm thật, tuyến hàng. Định cư: dựng trại, giao việc, xây dựng.",
-        "Nhiệm vụ: tin ngoài chợ, bảng nhiệm vụ của quán, cốt truyện, hồ sơ điều tra. Tin tức, lịch sử: các phe, biên niên sử, "
-        "bảng xếp hạng. Bản đồ cả nước: đi nhanh tới vùng xa.",
-    ]),
-    ("Lưu ván", [
-        "Kiểu roguelike: chỉ lưu khi thoát (Hệ thống → Lưu và thoát, hoặc đóng cửa sổ). Hardcore: chết là mất file lưu. "
-        "Không Hardcore: bị hạ gục thì được gượng dậy.",
+    ("5 ngăn kéo gọn (phím tắt)", [
+        "I — Hành trang: Túi đồ, Sức khỏe (80 vết thương), Chỉ số & Kỹ năng, Chế đồ.",
+        "T — Đoàn & Trại: Đồng đội đi theo, Khu định cư (dựng trại, xây tường, phân việc), Gia đình & Nối dõi.",
+        "N — Thế sự: Nhiệm vụ & điều tra, Phe phái, Biên niên sử 1858–1975, Xếp hạng thế giới, Tin đồn và Nhật ký.",
+        "M — Bản đồ cả nước: đi nhanh qua 61 vùng từ Bắc vào Nam.",
+        "Esc — Đóng cửa sổ / mở Hệ thống (Lưu & thoát, Cài đặt Hình ảnh & khóa 30/60 FPS).",
     ]),
 ]
 

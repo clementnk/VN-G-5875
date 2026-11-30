@@ -1,11 +1,11 @@
-"""Giao diện chữ kiểu game quản lý (game/ui): chạy không cần màn hình, bấm nút theo chữ."""
+"""Giao diện toàn màn hình Kingdom Two Crowns và 5 ngăn kéo gọn (game/ui)."""
 
 import pytest
 
 from game import areas, camps
 from game.data import load_game_data
 from game.ui.app import App
-from game.ui.panels import NAV
+from game.ui.screens import DRAWERS
 from game.world import GameState
 from game.world_map import distance
 
@@ -17,36 +17,43 @@ def world(seed=42, hardcore=True):
 
 
 def app_for(s, tmp_path):
-    a = App(s, save_path=tmp_path / "ui.sav", headless=True, size=(1280, 760))
+    a = App(s, save_path=tmp_path / "ui.sav", headless=True, size=(1280, 720))
     a.frame()
     return a
 
 
-def test_every_screen_draws(tmp_path):
+def test_every_kingdom_drawer_and_tab_draws(tmp_path):
     s = world()
     a = app_for(s, tmp_path)
-    for key, _ in NAV:
+    for key in DRAWERS:
+        assert f"nav:{key}" in a.labels()
+    for key in DRAWERS:
         a.go(key)
         a.frame()
-        assert f"nav:{key}" in a.labels()
-    for tab in ("attribute", "skill", "talent"):
-        a.go("char", tab=tab)
+        assert "×" in a.labels()
+    for tab in ("inv", "health", "char", "craft"):
+        a.go("bag", tab=tab)
         a.frame()
-    for tab in ("factions", "chronicle", "ranking", "rumors"):
-        a.go("news", tab=tab)
+    for tab in ("team", "settle", "family"):
+        a.go("camp", tab=tab)
+        a.frame()
+    for tab in ("quests", "factions", "chronicle", "ranking", "rumors", "log"):
+        a.go("world", tab=tab)
         a.frame()
     for part in ("bac", "trung", "nam"):
         a.go("map", part=part)
         a.frame()
 
 
-def test_nav_click_switches_screen(tmp_path):
+def test_nav_click_and_close_drawer(tmp_path):
     a = app_for(world(), tmp_path)
-    assert a.click_label("nav:inv") and a.view == "inv"
-    assert a.click_label("nav:hub") and a.view == "hub"
+    assert a.click_label("nav:bag") and a.view == "bag"
+    assert a.click_label("×") and a.view == "hub"
+    assert a.click_label("nav:world") and a.view == "world"
+    assert a.click_label("×") and a.view == "hub"
 
 
-def test_clicking_an_area_card_goes_there(tmp_path, monkeypatch):
+def test_clicking_area_dot_travels_there(tmp_path, monkeypatch):
     monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
     monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
     s = world()
@@ -57,7 +64,7 @@ def test_clicking_an_area_card_goes_there(tmp_path, monkeypatch):
     assert areas.current(s).index == dest.index
 
 
-def test_merchant_trade_window(tmp_path):
+def test_merchant_trade_from_diegetic_world_prompt(tmp_path):
     s = world()
     camp = camps.here(s)
     assert camp is not None
@@ -66,6 +73,9 @@ def test_merchant_trade_window(tmp_path):
     a = app_for(s, tmp_path)
     areas.enter(s, areas.at(s, merchant.pos).index)
     a.after()
+    a.frame()
+    # Đứng sát thương nhân trên con đường đi ngang -> hiện gợi ý [E] Mua bán
+    a.pixel.player_x = a.pixel._actor_x[id(merchant)]
     a.frame()
     assert a.click_label("Mua bán")
     assert any(getattr(m, "key", "").startswith("trade:") for m in a.modals)
@@ -87,7 +97,7 @@ def _hound_next_to(s, d=2):
     return e
 
 
-def test_combat_panel_and_attack(tmp_path):
+def test_combat_floating_bar_and_attack(tmp_path):
     s = world()
     s.player.character.immortal = True
     _hound_next_to(s, 1)
@@ -100,7 +110,8 @@ def test_combat_panel_and_attack(tmp_path):
     assert s.turn == turn + 1
 
 
-def test_attacking_a_neutral_asks_first(tmp_path):
+def test_attacking_neutral_via_person_modal_asks_first(tmp_path):
+    from game.ui import modals
     s = world()
     camp = camps.here(s)
     resident = next(e for e in camps.members(s, camp) if e.role != camps.GUARD)
@@ -108,11 +119,13 @@ def test_attacking_a_neutral_asks_first(tmp_path):
     a = app_for(s, tmp_path)
     if areas.in_combat(s):
         pytest.skip("có kẻ địch chen vào")
+    a.modal(modals.person(resident))
+    a.frame()
     turn = s.turn
     assert a.click_label("Tấn công")
-    assert s.turn == turn and "Thôi" in a.labels()      # cửa sổ xác nhận
+    assert s.turn == turn and "Thôi" in a.labels()
     a.click_label("Thôi")
-    assert not a.modals and s.turn == turn
+    assert len(a.modals) == 1 and s.turn == turn
 
 
 def test_daily_event_window(tmp_path):
@@ -123,7 +136,7 @@ def test_daily_event_window(tmp_path):
     a = app_for(s, tmp_path)
     a.after()
     a.frame()
-    assert "Chọn" in a.labels() and "✕" not in a.labels()      # phải chọn, không đóng ngang được
+    assert "Chọn" in a.labels() and "×" not in a.labels()
     assert a.click_label("Chọn")
     assert s.pending_event is None and s.scrap == 8
     assert a.click_label("Tiếp tục") and not a.modals
@@ -175,7 +188,7 @@ def test_save_and_quit_from_system(tmp_path):
 
 
 def test_new_game_flow(tmp_path):
-    a = App(None, save_path=tmp_path / "none.sav", headless=True, size=(1280, 760), data=DATA, new=True)
+    a = App(None, save_path=tmp_path / "none.sav", headless=True, size=(1280, 720), data=DATA, new=True)
     a.start.seed = 5
     a.frame()
     assert a.start.step == "world"
@@ -196,20 +209,22 @@ def test_continue_screen_loads_the_save(tmp_path):
     from game import save
     s = world()
     save.save_game(s, tmp_path / "c.sav")
-    a = App(None, save_path=tmp_path / "c.sav", headless=True, size=(1280, 760), data=DATA)
+    a = App(None, save_path=tmp_path / "c.sav", headless=True, size=(1280, 720), data=DATA)
     a.frame()
     assert a.start.step == "continue"
     assert a.click_label("Chơi tiếp")
     assert a.state is not None and a.state.player.pos == s.player.pos
 
 
-def test_escape_closes_window_and_returns_to_hub(tmp_path):
+def test_escape_closes_modal_then_drawer_then_opens_system(tmp_path):
     import pygame
     s = world()
     a = app_for(s, tmp_path)
-    a.go("inv")
+    a.go("bag")
     a.modal(lambda app: __import__("game.ui.widgets", fromlist=["Page"]).Page("x"))
     a.key(type("E", (), {"key": pygame.K_ESCAPE})())
-    assert not a.modals and a.view == "inv"
+    assert not a.modals and a.view == "bag"
     a.key(type("E", (), {"key": pygame.K_ESCAPE})())
     assert a.view == "hub"
+    a.key(type("E", (), {"key": pygame.K_ESCAPE})())
+    assert a.view == "system"

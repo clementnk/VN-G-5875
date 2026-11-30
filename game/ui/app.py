@@ -1,16 +1,11 @@
-"""Cửa sổ game kiểu Football Manager: thanh trên (ngày giờ, nút cho thời gian trôi), menu bên
-trái, nội dung ở giữa, thẻ nhân vật bên phải, nhật ký ở dưới. Mọi thao tác bằng chuột.
+"""Cửa sổ game toàn màn hình phong cách Kingdom Two Crowns (pygame-ce, khóa 30/60 FPS).
 
-Vòng lặp:
-- Mỗi khung hình, màn đang mở (`screens.SCREENS[tên]`) dựng một `Page` từ GameState, rồi
-  vẽ ra; nút nào vẽ thì ghi lại vùng bấm.
-- Bấm chuột trúng nút nào thì chạy hàm của nút đó (`App.act`), xong thì xem trạng thái game
-  có gì cần hỏi người chơi (sự kiện, bị bắt, mua bán, người muốn đi theo...) để mở cửa sổ nổi.
-- Esc đóng cửa sổ nổi hoặc về màn Khu vực. Lăn chuột để cuộn. Đóng cửa sổ (dấu X) là lưu
-  rồi thoát như "Lưu và thoát".
-
-`App(headless=True)` chạy không cần màn hình (SDL dummy) để test: `frame()` vẽ một khung,
-`click_label(chữ)` bấm nút có chữ đó.
+Kiến trúc gọn gàng:
+- Khi đang chơi: toàn bộ cửa sổ là cảnh pixel đi ngang (`pixel_world.py`) kèm HUD tối giản ở góc.
+- 5 ngăn kéo quản lý (`bag`, `camp`, `world`, `map`, `system`) mở phủ gọn giữa màn hình trên nền mờ;
+  bấm `✕`, bấm ra ngoài hoặc nhấn `Esc` là quay ngay về con đường.
+- Phím tắt: `A`/`D` (`←`/`→`, `Shift`) đi ngang · `E`/`S`/`↓`/`Space` tương tác ·
+  `I` Hành trang · `T` Đoàn & Trại · `N` Thế sự · `M` Bản đồ · `Esc` Đóng / Hệ thống.
 """
 
 from __future__ import annotations
@@ -20,9 +15,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from game.ui.widgets import THEME, Canvas, Page
+from game.ui.widgets import THEME, Btn, Canvas, Page
 
-TOP_H, NAV_W, SIDE_W, LOG_H = 64, 200, 300, 148
 MIN_W, MIN_H = 1100, 680
 
 
@@ -41,7 +35,6 @@ class App:
         from game.ui.settings import DisplaySettings
         self.settings_path = Path(settings_path) if settings_path is not None else default_settings_path()
         self.settings = DisplaySettings() if (headless and settings_path is None) else DisplaySettings.load(self.settings_path)
-        self._explicit_size = size
         self._display_info = pygame.display.Info()
         self.screen = self._open_display(size)
         pygame.display.set_caption("Việt Nam 1858–1975 · Kingdom Pixel RPG")
@@ -49,7 +42,9 @@ class App:
         from game.ui.pixel_world import PixelWorld
         self.pixel = PixelWorld(self)
         self._veil_cache: tuple[int, int, object] | None = None
+        self._bg_banner_cache: tuple[int, int, object] | None = None
         self._measure_surf = None
+        self._drawer_rect = None
         self._focused = True
         self._last_input = time.monotonic()
         self.fps_now = float(self.settings.fps_limit)
@@ -62,14 +57,13 @@ class App:
         self.view = "hub"
         self.params: dict = {}
         self.modals: list[Callable] = []
-        self.values: dict[str, str] = {}      # ô gõ chữ
+        self.values: dict[str, str] = {}
         self.focus = ""
         self.scroll: dict[str, int] = {}
-        self.log_scroll = 0
-        self.task = None                       # việc chạy nhiều khung hình (Sống qua ngày)
+        self.task = None
         self.running = True
         self.result = None
-        self.start = None                      # màn tạo nhân vật (start.py) khi chưa có ván
+        self.start = None
         self.toast = ""
         self.toast_until = 0.0
         if state is None:
@@ -78,7 +72,7 @@ class App:
         else:
             self.begin(state)
 
-    # --- hiển thị & giới hạn FPS ------------------------------------------------------------
+    # --- hiển thị & khóa FPS ----------------------------------------------------------------
 
     def _open_display(self, size: tuple[int, int] | None = None):
         pg = self.pg
@@ -94,18 +88,16 @@ class App:
             return pg.display.set_mode(size, flags)
 
     def apply_display(self, save: bool = True, resize: bool = False) -> None:
-        """Áp dụng cấu hình FPS / VSync / độ phân giải và lưu ra settings.json."""
         self.settings.sanitize()
-        if save and (not self.headless or self.settings_path is not None):
-            if not self.headless:
-                self.settings.save(self.settings_path)
+        if save and not self.headless:
+            self.settings.save(self.settings_path)
         if resize and not self.headless:
             self.screen = self._open_display(None)
             self.cv.surface = self.screen
             self._veil_cache = None
+            self._bg_banner_cache = None
 
     def target_fps(self) -> int:
-        """Trần FPS hiện tại: luôn khóa cứng (30/60), tự hạ 15 FPS khi ẩn cửa sổ hoặc đứng yên ở menu."""
         cap = int(self.settings.fps_limit)
         if not self._focused and self.settings.bg_throttle:
             return 15
@@ -117,7 +109,6 @@ class App:
     # --- trạng thái ------------------------------------------------------------------------
 
     def begin(self, state) -> None:
-        """Bắt đầu chơi một ván (mới hoặc vừa tải)."""
         from game import crashlog
         self.state = state
         self.data = state.data
@@ -127,16 +118,21 @@ class App:
             state.set_dev_mode(True)
         state.save_path = ""
         self.view = "hub"
+        self.params = {}
         self.pixel.reset_for_state(state)
         self.after()
 
     def go(self, view: str, **params) -> None:
-        self.view = view
-        self.params = params
+        from game.ui import screens
+        v, p = screens.resolve(view, params)
+        self.view = v
+        self.params = p
         self.focus = ""
 
+    def toggle_drawer(self, view: str) -> None:
+        self.go("hub" if self.view == view else view)
+
     def modal(self, builder: Callable) -> None:
-        """Mở cửa sổ nổi. `builder(app)` trả về Page, được gọi lại mỗi khung hình."""
         self.modals.append(builder)
 
     def close_modal(self) -> None:
@@ -144,11 +140,9 @@ class App:
             self.modals.pop()
 
     def say(self, text: str) -> None:
-        """Dòng nhắc ngắn hiện vài giây ở thanh trên."""
         self.toast, self.toast_until = text, time.monotonic() + 3.5
 
     def act(self, fn: Callable) -> Callable:
-        """Bọc một hàm làm nút: chạy xong thì xem có gì cần hỏi người chơi."""
         def run():
             fn()
             if self.state is not None:
@@ -156,7 +150,6 @@ class App:
         return run
 
     def after(self) -> None:
-        """Sau mỗi việc: mở cửa sổ hỏi khi game đang chờ người chơi trả lời."""
         from game.ui import modals
         modals.check(self)
 
@@ -211,13 +204,14 @@ class App:
                 self.screen = pg.display.set_mode((w, h), pg.RESIZABLE)
             self.cv.surface = self.screen
             self._veil_cache = None
+            self._bg_banner_cache = None
             self._last_input = time.monotonic()
-        elif ev.type == pg.MOUSEBUTTONDOWN and ev.button == 1:
+        elif ev.type == pg.MOUSEBUTTONDOWN and ev.button in (1, 3):
             self._last_input = time.monotonic()
             if self.task is not None and hasattr(self.task, "cancel"):
                 self.task.cancel()
                 return
-            self.click(ev.pos)
+            self.click(ev.pos, ev.button)
         elif ev.type == pg.MOUSEWHEEL:
             self._last_input = time.monotonic()
             self.wheel(ev.y)
@@ -258,21 +252,25 @@ class App:
                 self.start.back()
             elif self.view != "hub":
                 self.go("hub")
+            else:
+                self.go("system")
             return
         if ev.key in (pg.K_PAGEUP, pg.K_PAGEDOWN):
             self.wheel(5 if ev.key == pg.K_PAGEUP else -5)
             return
-        if self.state is not None and self.view == "hub" and not self.modals and not self.focus:
-            if ev.key in (pg.K_e, pg.K_SPACE):
+        if self.state is not None and not self.modals and not self.focus:
+            if ev.key == pg.K_i:
+                self.toggle_drawer("bag")
+            elif ev.key == pg.K_t:
+                self.toggle_drawer("camp")
+            elif ev.key == pg.K_n:
+                self.toggle_drawer("world")
+            elif ev.key == pg.K_m:
+                self.toggle_drawer("map")
+            elif self.view == "hub" and ev.key in (pg.K_e, pg.K_s, pg.K_DOWN, pg.K_SPACE):
                 self.pixel.interact_nearest()
-            elif ev.key == pg.K_TAB:
-                self.pixel.toggle_cinematic()
 
     def wheel(self, dy: int) -> None:
-        mx, my = self.pg.mouse.get_pos()
-        if not self.modals and self.state is not None and self._log_rect().collidepoint(mx, my):
-            self.log_scroll = max(0, self.log_scroll + dy * 2)
-            return
         key = self._scroll_key()
         self.scroll[key] = max(0, self.scroll.get(key, 0) - dy * 40)
 
@@ -283,19 +281,24 @@ class App:
             return f"start:{self.start.step}"
         return f"view:{self.view}:{sorted(self.params.items())}"
 
-    def click(self, pos) -> None:
-        for r, act, _ in reversed(self.cv.hits):
-            if r.collidepoint(pos):
-                act()
-                return
+    def click(self, pos, button: int = 1) -> None:
+        if button == 1:
+            for r, act, _ in reversed(self.cv.hits):
+                if r.collidepoint(pos):
+                    act()
+                    return
+            # Bấm ra ngoài ngăn kéo đang mở -> đóng ngăn kéo về thế giới pixel
+            if self.state is not None and self.view != "hub" and not self.modals:
+                if self._drawer_rect is not None and not self._drawer_rect.collidepoint(pos):
+                    self.go("hub")
+                    return
         if self.state is not None and self.view == "hub" and not self.modals:
-            if self.pixel.click_viewport(pos):
+            if self.pixel.click_viewport(pos, button=button):
                 return
         if self.focus:
             self.focus = ""
 
     def click_label(self, label: str, nth: int = 0) -> bool:
-        """Test: bấm nút có chữ `label` (khung hình phải đã vẽ). True nếu tìm thấy."""
         found = [act for r, act, text in self._labels if text == label]
         if len(found) <= nth:
             return False
@@ -307,7 +310,6 @@ class App:
         return [t for _, _, t in self._labels]
 
     def quit_window(self) -> None:
-        """Bấm dấu X của cửa sổ: lưu rồi thoát (ván chưa kết thúc)."""
         st = self.state
         if st is not None and not st.game_over:
             st.save_path = self.try_save()
@@ -324,6 +326,14 @@ class App:
 
     # --- vẽ --------------------------------------------------------------------------------
 
+    def _get_veil(self, W: int, H: int, alpha: int = 175):
+        pg = self.pg
+        if self._veil_cache is None or self._veil_cache[0] != W or self._veil_cache[1] != H:
+            veil = pg.Surface((W, H), pg.SRCALPHA)
+            veil.fill((*THEME["overlay"], alpha))
+            self._veil_cache = (W, H, veil)
+        return self._veil_cache[2]
+
     def frame(self) -> None:
         pg = self.pg
         cv = self.cv
@@ -331,61 +341,79 @@ class App:
         cv.hits = []
         cv.inputs = []
         self._labels = []
+        self._drawer_rect = None
         cv.mouse = pg.mouse.get_pos() if not self.headless else (-1, -1)
         W, H = self.screen.get_size()
         self.screen.fill(THEME["bg"])
         if self.start is not None:
-            page = self.start.page()
-            self._draw_page(page, pg.Rect(0, 0, W, H), full=True)
+            self._draw_start(W, H)
         else:
-            from game.ui import screens
-            self._draw_top(W)
-            self._draw_nav(H)
-            self._draw_side(W, H)
-            content = self._content_rect()
-            if self.view == "hub":
-                vh = int(content.h * 0.76) if self.pixel.cinematic else min(244, max(196, int(content.h * 0.44)))
-                vrect = pg.Rect(content.x, content.y, content.w, vh)
-                drect = pg.Rect(content.x, content.y + vh, content.w, max(60, content.h - vh))
-                self.pixel.draw(vrect, cv)
-                page = screens.build(self, self.view)
-                self._draw_page(page, drect, compact=True)
-            else:
-                page = screens.build(self, self.view)
-                self._draw_page(page, content)
-            self._draw_log(W, H)
+            full_rect = pg.Rect(0, 0, W, H)
+            self.pixel.draw(full_rect, cv, show_hud=(self.view == "hub"))
+            if self.view != "hub":
+                self._draw_drawer(W, H)
+            elif self.toast and time.monotonic() < self.toast_until:
+                tw = cv.size_of(self.toast, 14, True)[0] + 24
+                tr = pg.Rect((W - tw) // 2, 16, tw, 30)
+                cv.rect(tr, (16, 20, 28), 7)
+                cv.rect(tr, "warn", 7, 1)
+                cv.text(self.toast, tr.x + 12, tr.y + 6, "warn", 14, True)
         if self.modals:
             self._draw_modal(W, H)
         self._collect_labels()
 
+    def _draw_start(self, W: int, H: int) -> None:
+        """Màn mở đầu: nền banner Kingdom Two Crowns toàn màn hình mờ nhẹ phía sau khung chọn."""
+        pg, cv = self.pg, self.cv
+        banner = self.pixel.atlas.banner()
+        if banner is not None:
+            if self._bg_banner_cache is None or self._bg_banner_cache[0] != W or self._bg_banner_cache[1] != H:
+                self._bg_banner_cache = (W, H, pg.transform.scale(banner, (W, H)))
+            self.screen.blit(self._bg_banner_cache[2], (0, 0))
+            self.screen.blit(self._get_veil(W, H), (0, 0))
+        w = min(920, W - 72)
+        h = H - 64
+        r = pg.Rect((W - w) // 2, 32, w, h)
+        cv.rect(r.inflate(2, 2), "accent", 10)
+        cv.rect(r, "panel", 10)
+        page = self.start.page()
+        self._draw_page(page, r)
+
+    def _draw_drawer(self, W: int, H: int) -> None:
+        """Ngăn kéo Kingdom phủ gọn giữa màn hình trên thế giới pixel (Esc / ✕ để đóng)."""
+        from game.ui import screens
+        pg, cv = self.pg, self.cv
+        self.screen.blit(self._get_veil(W, H), (0, 0))
+        cv.hits = []
+        w = min(980, W - 72)
+        h = min(H - 64, 740)
+        r = pg.Rect((W - w) // 2, (H - h) // 2, w, h)
+        self._drawer_rect = r
+        cv.rect(r.inflate(2, 2), "accent", 10)
+        cv.rect(r, "panel", 10)
+        page = screens.build(self, self.view)
+        # Thanh tiêu đề ngăn kéo + nút ✕
+        cv.rect(pg.Rect(r.x, r.y, r.w, 50), "top2", 10)
+        cv.rect(pg.Rect(r.x, r.y + 40, r.w, 10), "top2")
+        cv.text(page.title, r.x + 22, r.y + 12, "title", 20, True)
+        Btn("×", lambda: self.go("hub"), kind="ghost").draw(cv, r.right - 44, r.y + 10, 32, 30)
+        body = pg.Rect(r.x + 20, r.y + 58, r.w - 40, r.h - 70)
+        self._draw_body(page, body)
+
     def _collect_labels(self) -> None:
-        """Ghi lại chữ của mọi nút vừa vẽ (cho test và phím tắt)."""
         self._labels = list(self.cv.hits)
 
-    def _content_rect(self):
-        W, H = self.screen.get_size()
-        return self.pg.Rect(NAV_W, TOP_H, W - NAV_W - SIDE_W, H - TOP_H - LOG_H)
-
-    def _log_rect(self):
-        W, H = self.screen.get_size()
-        return self.pg.Rect(NAV_W, H - LOG_H, W - NAV_W - SIDE_W, LOG_H)
-
-    def _draw_page(self, page: Page, rect, full: bool = False, compact: bool = False) -> None:
+    def _draw_page(self, page: Page, rect) -> None:
         pg, cv = self.pg, self.cv
-        pad = 28 if full else (14 if compact else 22)
-        top_pad = 30 if full else (6 if compact else 14)
-        inner = pg.Rect(rect.x + pad, rect.y + top_pad, rect.w - 2 * pad, rect.h - top_pad - 6)
-        if full:
-            inner = pg.Rect(rect.centerx - min(900, rect.w - 80) // 2, rect.y + 30, min(900, rect.w - 80), rect.h - 50)
+        inner = pg.Rect(rect.x + 24, rect.y + 18, rect.w - 48, rect.h - 28)
         y = inner.y
-        if not compact:
-            cv.text(page.title, inner.x, y, "title", 24, True)
-            y += cv.line_h(24) + 2
-            if page.subtitle:
-                for line in cv.wrap(page.subtitle, inner.w, 14):
-                    cv.text(line, inner.x, y, "muted", 14)
-                    y += cv.line_h(14)
-            y += 8
+        cv.text(page.title, inner.x, y, "title", 24, True)
+        y += cv.line_h(24) + 2
+        if page.subtitle:
+            for line in cv.wrap(page.subtitle, inner.w, 14):
+                cv.text(line, inner.x, y, "muted", 14)
+                y += cv.line_h(14)
+        y += 8
         body = pg.Rect(inner.x - 4, y, inner.w + 8, max(20, inner.bottom - y))
         key = self._scroll_key()
         off = self.scroll.get(key, 0)
@@ -412,12 +440,8 @@ class App:
         if page is None:
             self.close_modal()
             return
-        cv.hits = []                       # chỉ bấm được trong cửa sổ nổi
-        if self._veil_cache is None or self._veil_cache[0] != W or self._veil_cache[1] != H:
-            veil = pg.Surface((W, H), pg.SRCALPHA)
-            veil.fill((*THEME["overlay"], 170))
-            self._veil_cache = (W, H, veil)
-        self.screen.blit(self._veil_cache[2], (0, 0))
+        cv.hits = []
+        self.screen.blit(self._get_veil(W, H), (0, 0))
         w = min(page.width or 720, W - 80)
         h = min(H - 80, max(260, self._measure(page, w - 48) + 110))
         r = pg.Rect((W - w) // 2, (H - h) // 2, w, h)
@@ -427,8 +451,7 @@ class App:
         cv.rect(pg.Rect(r.x, r.y + 40, r.w, 10), "top2")
         cv.text(page.title, r.x + 22, r.y + 12, "title", 20, True)
         if page.closable:
-            from game.ui.widgets import Btn
-            Btn("✕", self.close_modal, kind="ghost").draw(cv, r.right - 44, r.y + 10, 32, 30)
+            Btn("×", self.close_modal, kind="ghost").draw(cv, r.right - 44, r.y + 10, 32, 30)
         body = pg.Rect(r.x + 20, r.y + 58, r.w - 40, r.h - 70)
         self._draw_body(page, body)
 
@@ -442,7 +465,6 @@ class App:
             return self._modal_page()
 
     def _measure(self, page: Page, w: int) -> int:
-        """Chiều cao nội dung trang (vẽ thử ra một mặt giấy tạm tái sử dụng)."""
         pg = self.pg
         cv = self.cv
         saved = (cv.surface, cv.hits, cv.inputs)
@@ -465,7 +487,7 @@ class App:
                 cv.text(line, body.x, y, "muted", 14)
                 y += cv.line_h(14)
             y += 6
-        area = pg.Rect(body.x - 4, y, body.w + 8, body.bottom - y)
+        area = pg.Rect(body.x - 4, y, body.w + 8, max(20, body.bottom - y))
         key = self._scroll_key()
         off = self.scroll.get(key, 0)
         cv.clip = area
@@ -479,23 +501,11 @@ class App:
         limit = max(0, total - area.h + 10)
         if off > limit:
             self.scroll[key] = limit
-
-    # thanh trên, menu trái, thẻ bên phải, nhật ký: xem panels.py
-    def _draw_top(self, W: int) -> None:
-        from game.ui import panels
-        panels.top(self, W)
-
-    def _draw_nav(self, H: int) -> None:
-        from game.ui import panels
-        panels.nav(self, H)
-
-    def _draw_side(self, W: int, H: int) -> None:
-        from game.ui import panels
-        panels.side(self, W, H)
-
-    def _draw_log(self, W: int, H: int) -> None:
-        from game.ui import panels
-        panels.log(self, self._log_rect())
+        if total > area.h:
+            frac = area.h / total
+            bh = max(30, int(area.h * frac))
+            by = area.y + int((area.h - bh) * (off / limit if limit else 0))
+            cv.rect(pg.Rect(area.right - 4, by, 4, bh), "panel3", 2)
 
 
 class _Closed(Exception):

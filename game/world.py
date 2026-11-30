@@ -407,7 +407,7 @@ class GameState:
         if owner:
             state.log(f"Vùng này do {h.factions[owner].name} kiểm soát.")
         state.log(data.history["story"]["hook"].format(relic=story.relic),
-                  "Bấm vào các khu trong vùng để đi lại; menu bên trái mở túi đồ, gia đình, nhiệm vụ. Xem cách chơi ở Hệ thống → Trợ giúp.")
+                  "Dùng A/D đi ngang, Shift phi nhanh, E/S tương tác, chuột phải xem NPC. Phím I/T/N/M mở Hành trang, Trại, Thế sự, Bản đồ.")
         state.start_story()
         return state
 

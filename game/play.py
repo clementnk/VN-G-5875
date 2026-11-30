@@ -48,7 +48,7 @@ def selftest() -> int:
         app.frame()
         target = next(a for a in areas.areas(state) if not a.blocked and a.index != areas.current(state).index)
         areas.enter(state, target.index)
-        for view in ("char", "inv", "craft", "health", "family", "biz", "settle", "team", "quests", "news", "map", "system"):
+        for view in ("bag", "camp", "world", "map", "system"):
             app.go(view)
             app.frame()
         app.pg.quit()

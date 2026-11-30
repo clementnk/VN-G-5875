@@ -1,14 +1,15 @@
 # Việt Nam 1858–1975 (VN-G-5875 · Kingdom Pixel RPG)
 
-Phiên bản **2.1.0**. Kết hợp cảnh **pixel art đi ngang phong cách Kingdom Two Crowns** (nền panorama 7 địa hình Việt Nam,
-mặt nước phản chiếu gợn sóng, ánh sáng ngày/đêm, mưa bão, đèn lồng, nhân vật đi bộ / cưỡi ngựa / lái xe qua lại giữa các khu)
-với toàn bộ chiều sâu **RPG & quản lý theo lượt** của bản gốc.
+Phiên bản **3.0.0**. Giao diện và trải nghiệm **pixel art đi ngang toàn màn hình chuẩn phong cách Kingdom Two Crowns**:
+7 bộ nền địa hình Việt Nam cuộn parallax, 4 công trình kiến trúc tách nền Gemini (Cổng làng, Quán trọ, Chốt gác, Khu định cư),
+nhân vật mặc áo choàng & cưỡi ngựa phi 6 nhịp, mặt nước phản chiếu 74px, trăng sao, đèn lồng ấm và HUD tối giản.
 
-- **Đi ngang & tương tác trực tiếp:** dùng phím `A`/`D` (hoặc `←`/`→`, giữ `Shift` để chạy/phi ngựa), bấm chuột thẳng lên đường
-  hoặc nhân vật/hòm đồ/xe cộ, nhấn `E` / `Space` để tương tác nhanh đối tượng gần nhất, `Tab` để mở rộng khung cảnh toàn màn hình.
-- **Giao tranh & quản lý:** mọi hệ thống gốc được giữ nguyên 100% — luật xúc xắc Year Zero Engine, 80 vết thương trên 6 bộ phận,
-  61 vùng từ Lai Châu tới Cà Mau, lịch sử thật 1858–1975 đổi được nếu đủ ảnh hưởng, A-Life, kinh tế vĩ mô, kinh doanh & người làm thuê,
-  đồng đội, tố giác tội phạm, phân tích dấu vết, gia đình nhiều thế hệ và nối dõi.
+- **Đi ngang & tương tác trực tiếp kiểu Kingdom:** `A`/`D` (hoặc `←`/`→`, giữ `Shift` phi nhanh), bấm chuột lên đường/NPC/hòm đồ/xe cộ,
+  nhấn `E`/`S`/`↓`/`Space` để nói chuyện, mua bán, dựng trại định cư, lục hòm, lên ngựa hay qua vùng kề bên; chuột phải vào NPC để xem chi tiết / tấn công.
+- **5 ngăn kéo gọn (phím tắt):** `I` Hành trang (Túi đồ · Sức khỏe · Chỉ số · Chế đồ) · `T` Đoàn & Trại (Đồng đội · Định cư · Gia đình) ·
+  `N` Thế sự (Nhiệm vụ · Phe phái · Lịch sử · Xếp hạng · Tin đồn · Nhật ký) · `M` Bản đồ 61 vùng · `Esc` Hệ thống (Lưu/thoát, cài đặt 30/60 FPS & hiệu ứng).
+- **Giữ nguyên 100% thế giới sống:** A-Life 61 vùng, chính trị phe phái, dòng thời gian lịch sử 1858–1975 đổi được, danh nhân, tin đồn, tố giác tội phạm,
+  luật xúc xắc Year Zero Engine và 80 vết thương 6 bộ phận.
 
 ## Cài đặt
 
