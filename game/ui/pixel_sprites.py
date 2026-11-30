@@ -486,7 +486,7 @@ class PixelAtlas:
     # --- TẠO HÌNH NHÂN VẬT PHONG CÁCH NOT TONIGHT (28×44, cao thanh mảnh, 8 nhịp mượt) -----
 
     def actor_sprite(self, style: ActorStyle, pose: str = "idle", frame: int = 0, facing: int = 1):
-        nf = 8 if pose == "walk" else 4
+        nf = 8 if pose in ("idle", "walk", "run", "rain") else 4
         key = (style, pose, frame % nf, 1 if facing >= 0 else -1)
         surf = self._sprites.get(key)
         if surf is not None:
@@ -494,17 +494,19 @@ class PixelAtlas:
         if style.body == "human":
             base = self._draw_human_not_tonight(style, pose, frame % nf)
         else:
-            base = self._draw_beast(style.body, pose, frame % 4)
+            base = self._draw_beast(style.body, pose, frame % 8)
         if facing < 0:
             base = self.pg.transform.flip(base, True, False)
-        if len(self._sprites) > 2000:
+        if len(self._sprites) > 3200:
             self._sprites.clear()
         self._sprites[key] = base
         return base
 
     def _draw_human_not_tonight(self, st: ActorStyle, pose: str, frame: int):
-        """Dáng cao thanh mảnh kiểu Not Tonight: không viền đen dày, đổ bóng khối màu,
-        tay chân tách lớp vung đối nhịp mượt qua 8 frame đi bộ & 4 frame thở."""
+        """Dáng cao thanh mảnh kiểu Not Tonight với hệ thống hoạt họa sống động:
+        - `idle` 8 frame: thở tự nhiên, chuyển trọng tâm nhẹ, liếc nhìn, chớp mắt, tóc & áo choàng lay gió.
+        - `walk` / `run` 8 frame: nghiêng thân tự nhiên, khớp gối/khuỷu tay 2 đoạn, sải chân nhấc gót chân thật.
+        - Phản ứng môi trường & sự kiện: `rain` (che mưa), `greet` (vẫy tay chào), `cheer` (reo mừng), `startle` (giật mình)."""
         pg = self.pg
         w, h = 30, 44
         s = self._surf(w, h, alpha=True)
@@ -519,38 +521,109 @@ class PixelAtlas:
                 pg.draw.rect(s, PAL["crimson_h"], (17, 32, 2, 2))
             return s
 
-        # Nhịp nhún người & vung chân tay 8 frame mượt
-        if pose == "walk":
+        lean = 0
+        head_dx = 0
+        head_dy = 0
+        f_arm_y = 9
+        b_arm_y = 10
+        blink = False
+        hair_wind = 0
+
+        if pose == "run":
+            bob = (0, -2, -3, -1, 0, -2, -3, -1)[frame]
+            lean = 2
+            f_leg = ((6, 0), (4, -1), (1, 0), (-3, -1), (-6, -2), (-4, -4), (1, -3), (5, -1))[frame]
+            b_leg = ((-6, -2), (-4, -4), (1, -3), (5, -1), (6, 0), (4, -1), (1, 0), (-3, -1))[frame]
+            f_arm = (-5, -3, 1, 4, 6, 4, 0, -3)[frame]
+            b_arm = (5, 3, -1, -4, -6, -4, 0, 3)[frame]
+            f_arm_y = (7, 8, 9, 8, 6, 8, 9, 8)[frame]
+            b_arm_y = (8, 9, 9, 7, 8, 9, 9, 7)[frame]
+            cloak_s = (5, 7, 8, 6, 5, 7, 9, 7)[frame]
+            hair_wind = 2 + (frame % 2)
+        elif pose == "walk":
             bob = (0, -1, -2, -1, 0, -1, -2, -1)[frame]
-            # Chân trước/sau bước sải dài tự nhiên (x_offset, lift_y)
-            f_leg = ((4, 0), (3, 0), (1, 0), (-1, 0), (-4, 0), (-3, -2), (0, -2), (3, -1))[frame]
-            b_leg = ((-4, 0), (-3, -2), (0, -2), (3, -1), (4, 0), (3, 0), (1, 0), (-1, 0))[frame]
-            f_arm = (-3, -2, 0, 2, 3, 2, 0, -2)[frame]
-            b_arm = (3, 2, 0, -2, -3, -2, 0, 2)[frame]
-            cloak_s = (2, 4, 5, 4, 3, 5, 6, 4)[frame]
+            lean = 1
+            f_leg = ((5, 0), (3, 0), (1, 0), (-2, 0), (-5, -1), (-3, -3), (0, -2), (3, -1))[frame]
+            b_leg = ((-5, -1), (-3, -3), (0, -2), (3, -1), (5, 0), (3, 0), (1, 0), (-2, 0))[frame]
+            f_arm = (-4, -2, 0, 2, 4, 2, 0, -2)[frame]
+            b_arm = (4, 2, 0, -2, -4, -2, 0, 2)[frame]
+            f_arm_y = (8, 9, 9, 9, 8, 9, 9, 9)[frame]
+            cloak_s = (3, 4, 5, 4, 3, 5, 6, 4)[frame]
+            hair_wind = 1 + (frame % 2)
         elif pose == "attack":
             bob = (0, -1, 0, 0)[frame]
+            lean = (0, 2, 2, 1)[frame]
             f_leg = ((3, 0), (5, 0), (4, 0), (2, 0))[frame]
             b_leg = ((-2, 0), (-4, 0), (-3, 0), (-1, 0))[frame]
-            f_arm = (-2, 5, 6, 2)[frame]
-            b_arm = (2, -2, -2, 0)[frame]
-            cloak_s = (1, 5, 4, 2)[frame]
-        else:  # idle 4-frame thở nhẹ + áo choàng lay gió
-            bob = (0, 0, 1, 0)[frame]
+            f_arm = (-2, 6, 7, 2)[frame]
+            b_arm = (2, -3, -2, 0)[frame]
+            f_arm_y = (9, 6, 7, 8)[frame]
+            cloak_s = (1, 6, 5, 2)[frame]
+        elif pose == "rain":
+            # Che mưa: khom nhẹ vai, giơ tay trước che đỉnh đầu/nón, áo choàng bay mạnh theo gió
+            bob = (1, 1, 2, 1, 1, 1, 2, 1)[frame]
+            lean = 1
+            head_dy = 1
             f_leg = (1, 0)
             b_leg = (-2, 0)
-            f_arm = 0
-            b_arm = 0
-            cloak_s = (0, 1, 2, 1)[frame]
+            f_arm = (2, 3, 2, 3, 2, 3, 2, 3)[frame]
+            b_arm = (-1, -1, 0, -1, -1, -1, 0, -1)[frame]
+            f_arm_y = 2
+            cloak_s = (3, 5, 6, 4, 3, 6, 5, 4)[frame]
+            hair_wind = 2
+        elif pose == "greet":
+            # Vẫy tay chào thân thiện & gật đầu nhẹ
+            bob = (0, -1, 0, 0)[frame]
+            head_dy = (0, 1, 0, 0)[frame]
+            f_leg = (2, 0)
+            b_leg = (-2, 0)
+            f_arm = (4, 5, 3, 5)[frame]
+            b_arm = -1
+            f_arm_y = (2, 1, 2, 1)[frame]
+            cloak_s = (1, 2, 2, 1)[frame]
+        elif pose == "cheer":
+            # Reo mừng: nhảy nhẹ + giơ cao tay / vũ khí
+            bob = (0, -3, -2, 0)[frame]
+            f_leg = ((2, 0), (3, -1), (2, -1), (1, 0))[frame]
+            b_leg = ((-2, 0), (-3, -1), (-2, -1), (-1, 0))[frame]
+            f_arm = (3, 4, 4, 2)[frame]
+            b_arm = (-2, -3, -3, -1)[frame]
+            f_arm_y = (2, -1, 0, 3)[frame]
+            b_arm_y = (5, 3, 4, 7)[frame]
+            cloak_s = (2, 5, 4, 2)[frame]
+        elif pose == "startle":
+            # Giật mình / hoảng hốt trước sấm sét, tiếng súng hoặc giao tranh
+            bob = (-1, 1, 0, 1)[frame]
+            lean = -1
+            head_dx = (-1, -1, 0, -1)[frame]
+            f_leg = (2, 0)
+            b_leg = (-3, 0)
+            f_arm = (3, 4, 3, 4)[frame]
+            b_arm = (-2, -3, -2, -3)[frame]
+            f_arm_y = 4
+            b_arm_y = 5
+            cloak_s = (2, 4, 3, 2)[frame]
+        else:  # idle 8-frame tự nhiên: thở nhẹ, chuyển trọng tâm, chớp mắt & áo choàng lay gió
+            bob = (0, 0, 1, 1, 0, 0, 1, 0)[frame]
+            f_leg = (1, 0) if frame < 5 else (2, 0)
+            b_leg = (-2, 0)
+            f_arm = (0, 0, 1, 1, 0, -1, 0, 0)[frame]
+            b_arm = (0, -1, 0, 0, 1, 0, 0, 0)[frame]
+            head_dx = 1 if frame in (4, 5) else 0
+            blink = frame == 6
+            cloak_s = (0, 1, 2, 2, 1, 1, 2, 1)[frame]
+            hair_wind = 1 if frame in (2, 3, 6) else 0
 
-        cx = 14 + (2 if (pose == "attack" and frame in (1, 2)) else 0)
+        cx = 14 + lean + (1 if (pose == "attack" and frame in (1, 2)) else 0)
+        hip_cx = 14 + (lean // 2)
         foot_y = 41
         hip_y = 28 + bob
         sh_y = 16 + bob
-        head_y = 9 + bob
+        head_y = 9 + bob + head_dy
 
-        # Bóng đất mềm
-        pg.draw.ellipse(s, (0, 0, 0, 88), (cx - 6, 40, 13, 4))
+        # Bóng đất mềm (thu nhỏ nhẹ khi nhảy/chạy)
+        sh_w = 11 if bob <= -2 else 13
+        pg.draw.ellipse(s, (0, 0, 0, 88), (hip_cx - sh_w // 2, 40, sh_w, 4))
 
         # 1. Áo choàng / khăn bay phía sau (màu mềm, không viền đen)
         if st.cloak is not None:
@@ -561,36 +634,39 @@ class PixelAtlas:
                 (cx, sh_y + 6),
             ])
 
-        # 2. Tay sau (mảnh 2px kiểu Not Tonight)
-        pg.draw.line(s, st.tunic_s, (cx - 2, sh_y + 2), (cx - 2 + b_arm, sh_y + 10), 2)
-        pg.draw.rect(s, PAL["skin_s"], (cx - 3 + b_arm, sh_y + 10, 2, 3))
+        # 2. Tay sau 2 đoạn (vai -> khuỷu -> bàn tay)
+        bx_end = cx - 2 + b_arm
+        by_end = sh_y + b_arm_y
+        elb_bx = (cx - 2 + bx_end) // 2 - (1 if pose in ("walk", "run") else 0)
+        elb_by = (sh_y + 2 + by_end) // 2 + 1
+        pg.draw.line(s, st.tunic_s, (cx - 2, sh_y + 2), (elb_bx, elb_by), 2)
+        pg.draw.line(s, st.tunic_s, (elb_bx, elb_by), (bx_end, by_end), 2)
+        pg.draw.rect(s, PAL["skin_s"], (bx_end - 1, by_end, 2, 3))
 
-        # 3. Chân sau (dài thanh mảnh 2px + giày)
-        blx, bly = cx + b_leg[0], foot_y + b_leg[1]
-        knee_bx = (cx - 1 + blx) // 2 + (1 if pose == "walk" else 0)
-        knee_by = (hip_y + bly) // 2
+        # 3. Chân sau (dài thanh mảnh 2 đoạn + giày)
+        blx, bly = hip_cx + b_leg[0], foot_y + b_leg[1]
+        knee_bx = (hip_cx - 1 + blx) // 2 + (2 if pose == "run" else (1 if pose == "walk" else 0))
+        knee_by = (hip_y + bly) // 2 - (1 if b_leg[1] < 0 else 0)
         pants_s = tuple(max(0, v - 14) for v in st.pants)
-        pg.draw.line(s, pants_s, (cx - 1, hip_y), (knee_bx, knee_by), 2)
+        pg.draw.line(s, pants_s, (hip_cx - 1, hip_y), (knee_bx, knee_by), 2)
         pg.draw.line(s, pants_s, (knee_bx, knee_by), (blx, bly - 2), 2)
         pg.draw.rect(s, PAL["boot"], (blx - 1, bly - 2, 4, 2))
 
         # 4. Chân trước (sáng hơn tạo chiều sâu 2 chân)
-        flx, fly = cx + f_leg[0], foot_y + f_leg[1]
-        knee_fx = (cx + 1 + flx) // 2 + (1 if pose == "walk" else 0)
-        knee_fy = (hip_y + fly) // 2
-        pg.draw.line(s, st.pants, (cx + 1, hip_y), (knee_fx, knee_fy), 2)
+        flx, fly = hip_cx + f_leg[0], foot_y + f_leg[1]
+        knee_fx = (hip_cx + 1 + flx) // 2 + (2 if pose == "run" else (1 if pose == "walk" else 0))
+        knee_fy = (hip_y + fly) // 2 - (1 if f_leg[1] < 0 else 0)
+        pg.draw.line(s, st.pants, (hip_cx + 1, hip_y), (knee_fx, knee_fy), 2)
         pg.draw.line(s, st.pants, (knee_fx, knee_fy), (flx, fly - 2), 2)
         pg.draw.rect(s, PAL["boot"], (flx - 1, fly - 2, 4, 2))
 
         # 5. Thân trên thanh mảnh (vai -> eo -> vạt áo) theo dáng Not Tonight
         torso_w = 6 if st.female else 7
         tx = cx - torso_w // 2
-        # Vạt áo dài cho nữ hoặc áo bà ba/quân phục
         skirt = 4 if st.female else 1
         pg.draw.rect(s, st.tunic_s, (tx, sh_y, 2, 13 + skirt))
         pg.draw.rect(s, st.tunic, (tx + 2, sh_y, torso_w - 3, 13 + skirt))
         pg.draw.rect(s, st.tunic_h, (tx + torso_w - 2, sh_y, 2, 11 + skirt))
-        # Cổ áo chữ V / nút sáng nhỏ + đai lưng
         pg.draw.rect(s, PAL["white"], (cx, sh_y, 2, 2))
         pg.draw.rect(s, PAL["gold"] if st.aura == "gold" else st.tunic_s, (tx, sh_y + 9, torso_w, 2))
 
@@ -599,50 +675,54 @@ class PixelAtlas:
             pg.draw.rect(s, PAL["wood_s"], (cx - 5, sh_y + 3, 4, 9))
             pg.draw.rect(s, PAL["wood_h"], (cx - 4, sh_y + 4, 2, 7))
 
-        # 6. Cổ & Đầu thanh thoát kiểu Not Tonight (5×6, đổ bóng mặt mềm, không đóng hộp đen)
+        # 6. Cổ & Đầu thanh thoát kiểu Not Tonight + chớp mắt tinh tế
+        hx = cx + head_dx
         pg.draw.rect(s, PAL["skin_s"], (cx - 1, sh_y - 2, 2, 2))
-        pg.draw.rect(s, PAL["skin_s"], (cx - 2, head_y, 2, 6))
-        pg.draw.rect(s, PAL["skin"], (cx, head_y, 2, 6))
-        pg.draw.rect(s, PAL["skin_h"], (cx + 2, head_y + 1, 1, 4))
-        # Tóc (nhiều kiểu tự nhiên)
-        pg.draw.rect(s, st.hair_col, (cx - 3, head_y - 1, 5, 2))
-        pg.draw.rect(s, st.hair_col, (cx - 3, head_y + 1, 2, 4))
+        pg.draw.rect(s, PAL["skin_s"], (hx - 2, head_y, 2, 6))
+        pg.draw.rect(s, PAL["skin"], (hx, head_y, 2, 6))
+        pg.draw.rect(s, PAL["skin_h"], (hx + 2, head_y + 1, 1, 4))
+        if not blink:
+            s.set_at((min(w - 1, hx + 1), max(0, head_y + 2)), PAL["outline"])
+        # Tóc (lay nhẹ theo gió / nhịp chạy)
+        pg.draw.rect(s, st.hair_col, (hx - 3, head_y - 1, 5, 2))
+        pg.draw.rect(s, st.hair_col, (hx - 3, head_y + 1, 2, 4))
         if st.female:
-            # Tóc dài thướt tha kiểu Not Tonight (như hình Mylama!)
-            sway_h = 1 if pose == "walk" and frame % 2 else 0
-            pg.draw.rect(s, st.hair_col, (cx - 4 - sway_h, head_y + 2, 2, 9))
-            pg.draw.rect(s, PAL["hair_h"], (cx - 2, head_y, 1, 3))
+            pg.draw.rect(s, st.hair_col, (hx - 4 - hair_wind, head_y + 2, 2, 9))
+            pg.draw.rect(s, PAL["hair_h"], (hx - 2, head_y, 1, 3))
         elif st.hat == "bun":
-            pg.draw.rect(s, st.hair_col, (cx - 4, head_y, 2, 3))
+            pg.draw.rect(s, st.hair_col, (hx - 4, head_y, 2, 3))
 
-        # Mũ / nón lịch sử tinh tế (không viền đen dày)
+        # Mũ / nón lịch sử tinh tế
         if st.hat == "non_la":
-            pg.draw.polygon(s, PAL["hat_straw_s"], [(cx, head_y - 4), (cx - 7, head_y + 1), (cx + 7, head_y + 1)])
-            pg.draw.polygon(s, PAL["hat_straw"], [(cx, head_y - 4), (cx - 4, head_y + 1), (cx + 7, head_y + 1)])
-            pg.draw.line(s, PAL["hat_straw_h"], (cx, head_y - 3), (cx + 6, head_y))
+            pg.draw.polygon(s, PAL["hat_straw_s"], [(hx, head_y - 4), (hx - 7, head_y + 1), (hx + 7, head_y + 1)])
+            pg.draw.polygon(s, PAL["hat_straw"], [(hx, head_y - 4), (hx - 4, head_y + 1), (hx + 7, head_y + 1)])
+            pg.draw.line(s, PAL["hat_straw_h"], (hx, head_y - 3), (hx + 6, head_y))
         elif st.hat == "kepi":
-            pg.draw.rect(s, st.tunic_s, (cx - 3, head_y - 3, 6, 3))
-            pg.draw.rect(s, st.tunic_h, (cx - 1, head_y - 3, 4, 2))
-            pg.draw.rect(s, PAL["outline"], (cx + 2, head_y - 1, 3, 1))
+            pg.draw.rect(s, st.tunic_s, (hx - 3, head_y - 3, 6, 3))
+            pg.draw.rect(s, st.tunic_h, (hx - 1, head_y - 3, 4, 2))
+            pg.draw.rect(s, PAL["outline"], (hx + 2, head_y - 1, 3, 1))
         elif st.hat == "pith":
-            pg.draw.ellipse(s, PAL["olive_s"], (cx - 5, head_y - 3, 10, 4))
-            pg.draw.ellipse(s, PAL["olive_h"], (cx - 3, head_y - 3, 8, 3))
+            pg.draw.ellipse(s, PAL["olive_s"], (hx - 5, head_y - 3, 10, 4))
+            pg.draw.ellipse(s, PAL["olive_h"], (hx - 3, head_y - 3, 8, 3))
         elif st.hat == "helmet":
-            pg.draw.ellipse(s, PAL["steel_s"], (cx - 4, head_y - 3, 8, 5))
-            pg.draw.ellipse(s, PAL["steel"], (cx - 2, head_y - 3, 6, 4))
-            pg.draw.rect(s, PAL["white"], (cx + 1, head_y - 2, 2, 1))
+            pg.draw.ellipse(s, PAL["steel_s"], (hx - 4, head_y - 3, 8, 5))
+            pg.draw.ellipse(s, PAL["steel"], (hx - 2, head_y - 3, 6, 4))
+            pg.draw.rect(s, PAL["white"], (hx + 1, head_y - 2, 2, 1))
         elif st.hat == "bandana":
-            pg.draw.rect(s, PAL["crimson_h"], (cx - 3, head_y, 6, 2))
-            pg.draw.rect(s, PAL["crimson"], (cx - 6, head_y + 1, 3, 2))
+            pg.draw.rect(s, PAL["crimson_h"], (hx - 3, head_y, 6, 2))
+            pg.draw.rect(s, PAL["crimson"], (hx - 6 - hair_wind, head_y + 1, 3, 2))
         elif st.hat == "crown":
-            pg.draw.rect(s, PAL["gold_s"], (cx - 3, head_y - 3, 7, 3))
-            pg.draw.rect(s, PAL["gold_h"], (cx - 2, head_y - 3, 5, 1))
-            pg.draw.rect(s, PAL["crimson_h"], (cx, head_y - 2, 2, 2))
+            pg.draw.rect(s, PAL["gold_s"], (hx - 3, head_y - 3, 7, 3))
+            pg.draw.rect(s, PAL["gold_h"], (hx - 2, head_y - 3, 5, 1))
+            pg.draw.rect(s, PAL["crimson_h"], (hx, head_y - 2, 2, 2))
 
-        # 7. Tay trước & vũ khí (vung tự nhiên)
+        # 7. Tay trước 2 đoạn (vai -> khuỷu -> bàn tay) & vũ khí
         hand_x = cx + 2 + f_arm
-        hand_y = sh_y + 9 - (2 if pose == "attack" else 0)
-        pg.draw.line(s, st.tunic_h, (cx + 1, sh_y + 2), (hand_x, hand_y), 2)
+        hand_y = sh_y + f_arm_y
+        elb_fx = (cx + 1 + hand_x) // 2 + (1 if pose in ("run", "greet", "cheer") else 0)
+        elb_fy = (sh_y + 2 + hand_y) // 2 + (1 if pose in ("walk", "run") else 0)
+        pg.draw.line(s, st.tunic_h, (cx + 1, sh_y + 2), (elb_fx, elb_fy), 2)
+        pg.draw.line(s, st.tunic_h, (elb_fx, elb_fy), (hand_x, hand_y), 2)
         pg.draw.rect(s, PAL["skin_h"], (hand_x - 1, hand_y, 2, 2))
 
         if st.weapon == "rifle":
@@ -672,40 +752,44 @@ class PixelAtlas:
     def _draw_beast(self, body: str, pose: str, frame: int):
         pg = self.pg
         s = self._surf(38, 26, alpha=True)
-        step = (-4, -1, 4, 1)[frame % 4] if pose == "walk" else 0
+        f8 = frame % 8
+        step = (-4, -2, 0, 2, 4, 2, 0, -2)[f8] if pose in ("walk", "run") else 0
+        breath = (0, 0, 1, 1, 0, 0, 1, 0)[f8]
+        tail_y = (0, 1, 2, 1, 0, -1, 0, 1)[f8]
         if pose in ("dying", "dead"):
             pg.draw.ellipse(s, (0, 0, 0, 75), (6, 20, 24, 5))
             pg.draw.ellipse(s, PAL["brown_s"], (8, 16, 20, 7))
             return s
         pg.draw.ellipse(s, (0, 0, 0, 88), (6, 22, 24, 4))
         if body == "tiger":
-            pg.draw.rect(s, (194, 110, 32), (8, 11, 18, 7))
-            pg.draw.rect(s, (236, 152, 52), (9, 10, 16, 5))
+            pg.draw.rect(s, (194, 110, 32), (8, 11 + breath, 18, 7))
+            pg.draw.rect(s, (236, 152, 52), (9, 10 + breath, 16, 5))
             for sx in (11, 15, 19, 23):
-                pg.draw.line(s, PAL["outline"], (sx, 10), (sx, 16), 1)
-            pg.draw.rect(s, (236, 152, 52), (25, 9, 7, 6))
-            pg.draw.rect(s, PAL["gold_h"], (30, 11, 1, 1))
-            pg.draw.line(s, (220, 134, 42), (8, 12), (2, 8 + (frame % 2) * 2), 2)
+                pg.draw.line(s, PAL["outline"], (sx, 10 + breath), (sx, 16 + breath), 1)
+            pg.draw.rect(s, (236, 152, 52), (25, 9 + breath, 7, 6))
+            pg.draw.rect(s, PAL["gold_h"], (30, 11 + breath, 1, 1))
+            pg.draw.line(s, (220, 134, 42), (8, 12 + breath), (2, 8 + tail_y), 2)
             for lx in (10 + step, 14 - step, 21 + step, 25 - step):
                 pg.draw.line(s, (186, 104, 30), (lx, 17), (lx + (step // 2), 23), 2)
         elif body == "cobra":
-            sway = (-2, 0, 2, 0)[frame % 4]
+            sway = (-2, -1, 0, 1, 2, 1, 0, -1)[f8]
             pg.draw.ellipse(s, PAL["olive_s"], (10, 18, 16, 6))
-            pg.draw.rect(s, PAL["olive"], (19 + sway, 10, 4, 10))
-            pg.draw.ellipse(s, PAL["olive_h"], (16 + sway, 8, 9, 5))
-            pg.draw.rect(s, PAL["crimson_h"], (24 + sway, 10, 4, 1))
+            pg.draw.rect(s, PAL["olive"], (19 + sway, 10 + breath, 4, 10))
+            pg.draw.ellipse(s, PAL["olive_h"], (16 + sway, 8 + breath, 9, 5))
+            if f8 in (1, 2, 5, 6):
+                pg.draw.rect(s, PAL["crimson_h"], (24 + sway, 10 + breath, 4, 1))
         elif body == "bear":
-            pg.draw.ellipse(s, (46, 38, 36), (6, 8, 22, 12))
-            pg.draw.ellipse(s, (68, 56, 52), (8, 8, 18, 8))
-            pg.draw.rect(s, PAL["white"], (22, 13, 3, 2))
-            pg.draw.circle(s, (58, 48, 44), (27, 12), 4)
+            pg.draw.ellipse(s, (46, 38, 36), (6, 8 + breath, 22, 12))
+            pg.draw.ellipse(s, (68, 56, 52), (8, 8 + breath, 18, 8))
+            pg.draw.rect(s, PAL["white"], (22, 13 + breath, 3, 2))
+            pg.draw.circle(s, (58, 48, 44), (27, 12 + breath), 4)
             for lx in (10 + step, 16 - step, 22 + step):
                 pg.draw.rect(s, (42, 34, 32), (lx, 18, 3, 6))
         else:
-            pg.draw.rect(s, PAL["brown_s"], (9, 13, 15, 5))
-            pg.draw.rect(s, PAL["brown_h"], (10, 12, 13, 3))
-            pg.draw.rect(s, PAL["brown"], (23, 10, 6, 4))
-            pg.draw.line(s, PAL["brown"], (9, 14), (4, 10 + (frame % 2)), 1)
+            pg.draw.rect(s, PAL["brown_s"], (9, 13 + breath, 15, 5))
+            pg.draw.rect(s, PAL["brown_h"], (10, 12 + breath, 13, 3))
+            pg.draw.rect(s, PAL["brown"], (23, 10 + breath, 6, 4))
+            pg.draw.line(s, PAL["brown"], (9, 14 + breath), (4, 10 + tail_y), 1)
             for lx in (11 + step, 14 - step, 20 + step, 23 - step):
                 pg.draw.line(s, PAL["brown_s"], (lx, 17), (lx, 23), 2)
         return s

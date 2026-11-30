@@ -23,6 +23,8 @@ class ActorAnim:
     attack_t: float = 0.0
     fall_t: float = 0.0        # 0..1: quá trình khụy gối & gục ngã khi hấp hối
     was_dying: bool = False
+    react_pose: str = ""       # "greet" | "cheer" | "startle"
+    react_t: float = 0.0
 
 
 @dataclass
@@ -87,6 +89,12 @@ class CombatFX:
             a = ActorAnim()
             self.anims[actor_id] = a
         return a
+
+    def set_reaction(self, actor_id: int, pose: str, duration: float = 0.9) -> None:
+        """Kích hoạt hoạt họa phản ứng với môi trường / sự kiện (`greet`, `cheer`, `startle`)."""
+        a = self.get(actor_id)
+        a.react_pose = pose
+        a.react_t = max(a.react_t, duration)
 
     def trigger_attack(self, src_id: int, dst_id: int, sx: float, tx: float,
                        hit: bool, damage: int, killed: bool, dying: bool, ground_y: int) -> None:
@@ -202,6 +210,10 @@ class CombatFX:
                 a.hit_flash = max(0.0, a.hit_flash - dt)
             if a.attack_t > 0.0:
                 a.attack_t = max(0.0, a.attack_t - eff_dt)
+            if a.react_t > 0.0:
+                a.react_t = max(0.0, a.react_t - dt)
+                if a.react_t <= 0.0:
+                    a.react_pose = ""
             if aid in dying_ids:
                 a.fall_t = min(1.0, a.fall_t + dt * 1.15)
             elif a.was_dying and a.fall_t > 0.0:

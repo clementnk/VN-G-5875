@@ -157,6 +157,10 @@ class PixelWorld:
         self._actor_x: dict[int, float] = {}
         self._npc_vis: dict[int, list[float]] = {}   # id -> [cur_x, facing, anim, walking]
         self._comp_x: dict[int, float] = {}
+        self._comp_vel: dict[int, float] = {}
+        self._greeted_npcs: set[int] = set()
+        self._breath_cd = 0.0
+        self._storm_react_cd = 0.0
         self._area_order: list[Any] = []
         self._seg_of_idx: dict[int, int] = {}
         self._embank_cache: dict[str, Any] = {}
@@ -210,6 +214,10 @@ class PixelWorld:
         self._actor_x.clear()
         self._npc_vis.clear()
         self._comp_x.clear()
+        self._comp_vel.clear()
+        self._greeted_npcs.clear()
+        self._breath_cd = 0.0
+        self._storm_react_cd = 0.0
         self.last_event_serial = max((e.serial for e in getattr(state, "events", ())), default=0)
         self._last_msg_count = len(getattr(state, "messages", ()))
         self._toast_text = ""
@@ -342,6 +350,11 @@ class PixelWorld:
                     id(ev.source), id(ev.target), sx, tx,
                     ev.hit, ev.damage, ev.killed, bool(getattr(ev.target, "dying", 0)), GROUND_Y,
                 )
+                if tkind in ("bullet", "blast"):
+                    self._startle_nearby_npcs(state, sx, radius=160.0, duration=0.85)
+                if ev.killed and ev.target is not state.player:
+                    for ally in state.companions():
+                        self.cfx.set_reaction(id(ally), "cheer", 0.95)
             if ev.hit:
                 if fx_on:
                     self.shake_t = max(self.shake_t, 0.16 if ev.damage >= 2 or ev.killed else 0.08)
@@ -579,7 +592,10 @@ class PixelWorld:
                 self._check_area_crossing(st)
         else:
             self.is_moving = False
-            self.walk_anim += dt * 2.2
+            # Nhịp thở tự nhiên nhanh hơn nhẹ khi máu thấp (<= 35%)
+            c_hp = st.player.character
+            breath_spd = 3.8 if c_hp.health <= max(1, int(c_hp.health_max * 0.35)) else 2.5
+            self.walk_anim += dt * breath_spd
 
         # Hộ vệ đi theo sau lưng lúc bình thường, và tự dàn hàng che chắn phía trước khi giao tranh!
         for idx, comp in enumerate(st.companions()):
@@ -590,7 +606,27 @@ class PixelWorld:
             else:
                 target = self.player_x - self.facing * (26 + idx * 20)
             cur = self._comp_x.get(cid, target)
-            self._comp_x[cid] = cur + (target - cur) * min(1.0, dt * 6.5)
+            nxt = cur + (target - cur) * min(1.0, dt * 6.5)
+            self._comp_vel[cid] = abs(nxt - cur) / max(0.001, dt)
+            self._comp_x[cid] = nxt
+
+        # Phản ứng với môi trường: hơi thở trắng vào ban đêm / sương khói, giật mình khi sét đánh lúc giông
+        wid_env = st.climate.weather_id if st.climate else "nang"
+        phase_env = st.climate.phase if st.climate else "day"
+        if self._breath_cd > 0.0:
+            self._breath_cd = max(0.0, self._breath_cd - dt)
+        elif (phase_env == "night" or wid_env == "suong_khoi") and not in_fight and st.vehicle is None:
+            self._breath_cd = 1.65
+            self.puffs.append(DustPuff(
+                self.player_x + self.facing * 5.0, GROUND_Y - 31.0,
+                self.facing * 6.0, -7.0, 0.55, 0.55, (214, 224, 236),
+            ))
+        if self._storm_react_cd > 0.0:
+            self._storm_react_cd = max(0.0, self._storm_react_cd - dt)
+        elif wid_env == "giong" and (int(self.time * 7) % 41 == 0):
+            self._storm_react_cd = 3.5
+            self.cfx.set_reaction(id(st.player), "startle", 0.55)
+            self._startle_nearby_npcs(st, self.player_x, radius=220.0, duration=0.75)
 
         # Cập nhật chuyển động NPC mượt (dừng bước & quay mặt về phía người chơi khi lại gần!)
         if can_move and st.world:
@@ -645,12 +681,18 @@ class PixelWorld:
                     continue
 
                 is_merchant = getattr(e, "role", "") == camps.MERCHANT
-                is_close = (abs(cur_x - self.player_x) < 58.0 or e is self.walk_target_ref or e is nearest_ref)
+                dist_p = abs(cur_x - self.player_x)
+                is_close = (dist_p < 58.0 or e is self.walk_target_ref or e is nearest_ref)
+                if dist_p > 95.0:
+                    self._greeted_npcs.discard(eid)
+                elif dist_p < 58.0 and eid not in self._greeted_npcs and not in_fight and not st.hostile(e) and "human" in e.tags:
+                    self._greeted_npcs.add(eid)
+                    self.cfx.set_reaction(eid, "greet", 1.05)
 
                 if is_merchant or is_close:
                     # Đứng yên gọn gàng và quay mặt nhìn người chơi để bấm [E] / click cực ổn định
                     slot[1] = -1.0 if cur_x > self.player_x else 1.0
-                    slot[2] = anim + dt * 2.0
+                    slot[2] = anim + dt * 2.6
                     slot[3] = 0.0
                     continue
 
@@ -832,6 +874,12 @@ class PixelWorld:
         ))
         return True
 
+    def _startle_nearby_npcs(self, st, origin_wx: float, radius: float = 150.0, duration: float = 0.85) -> None:
+        """Làm dân làng xung quanh giật mình khi có sấm sét, tiếng súng hoặc sóng xung kích [Q]."""
+        for eid, ex in list(self._actor_x.items()):
+            if abs(ex - origin_wx) <= radius:
+                self.cfx.set_reaction(eid, "startle", duration)
+
     # --- chiến đấu thời gian thực & kỹ năng kiểu League of Legends ([J] Đánh · [Q] Xung kích · [W] Hồi máu AoE) ---
 
     def _apply_player_hit(self, st, target, dmg: int, tag: str = "") -> None:
@@ -924,6 +972,7 @@ class PixelWorld:
         self.attack_pose_t = 0.36
         self.cfx.get(id(st.player)).lunge_x = self.facing * 14.0
         self.cfx.spawn_q_slash(self.player_x, self.facing, GROUND_Y)
+        self._startle_nearby_npcs(st, self.player_x, radius=145.0, duration=0.80)
         self.shake_t = max(self.shake_t, 0.18)
         hit_targets = [
             e for e in foes
@@ -967,8 +1016,10 @@ class PixelWorld:
             gained = ally.character.health - before
             if gained > 0 or revived:
                 healed_n += 1
+                self.cfx.set_reaction(id(ally), "cheer", 1.05)
                 lbl = f"CỨU +{max(1, gained)} HP" if revived else f"+{gained} HP"
                 self.floats.append(FloatText(ax, GROUND_Y - 46, lbl, (106, 244, 158), 1.3, 1.3))
+        self.cfx.set_reaction(id(st.player), "cheer", 0.75)
         # Hồi thêm 1 phần sinh lực cho chính người chơi
         p_heal = max(1, heal_amt // 2)
         p_before = c.health
@@ -1171,7 +1222,7 @@ class PixelWorld:
                 elif slot[3] > 0.5:
                     pose, fr = "walk", int(slot[2]) % 8
                 else:
-                    pose, fr = "idle", int(slot[2]) % 4
+                    pose, fr = "idle", int(slot[2]) % 8
                 self._actor_x[eid] = ex
                 actor_list.append((ex, e, pose, eface, fr))
                 if is_here and not in_fight:
@@ -1392,6 +1443,7 @@ class PixelWorld:
         )
         pulse = 0.5 + 0.5 * math.sin(self.time * 6.5)
         self._visible_npcs = []
+        is_rain = wid in ("mua_rao", "giong", "mua_phong_xa")
         for ex, e, pose, eface, fr in ordered_actors:
             anim = self.cfx.get(id(e))
             sx = int(ex + anim.lunge_x + anim.knock_x - cam)
@@ -1400,6 +1452,7 @@ class PixelWorld:
                 # Hoạt họa gục ngã đầy cảm xúc khi rơi vào trạng thái hấp hối (khụy gối -> đổ gục -> vòng nhịp tim)
                 fall_dy = 0
                 draw_pose = pose
+                draw_fr = fr
                 if e.dying:
                     if anim.fall_t < 0.42:
                         draw_pose = "idle"
@@ -1416,7 +1469,13 @@ class PixelWorld:
                     sc.blit(hb_s, (sx - hb_r - 2, GROUND_Y - 5))
                 elif anim.attack_t > 0.0:
                     draw_pose = "attack"
-                sp = self.atlas.actor_sprite(style, draw_pose, fr, eface)
+                    draw_fr = int((0.34 - anim.attack_t) * 14.0) % 4
+                elif anim.react_t > 0.0 and anim.react_pose:
+                    draw_pose = anim.react_pose
+                    draw_fr = int(self.time * 7.0) % 4
+                elif draw_pose == "idle" and is_rain and style.body == "human" and not st.hostile(e):
+                    draw_pose = "rain"
+                sp = self.atlas.actor_sprite(style, draw_pose, draw_fr, eface)
                 sw, sh = sp.get_size()
                 is_sel = e is selected_ref
                 is_hov = (e is hovered_ref) and not is_sel
@@ -1465,22 +1524,32 @@ class PixelWorld:
         from game import companions as comp_mod
         pf8 = int(self.walk_anim) % 8
         fight_side = 1 if (self.player_x + 145 < self._world_width()) else -1
-        for comp in st.companions():
+        for cidx, comp in enumerate(st.companions()):
             canim = self.cfx.get(id(comp))
             cx = self._comp_x.get(id(comp), self.player_x - 28 * self.facing) + canim.lunge_x + canim.knock_x
             sx = int(cx - cam)
             if -36 <= sx <= VW + 36:
                 cstyle = self.atlas.actor_style(st, comp)
                 cface = fight_side if in_fight else self.facing
+                cvel = self._comp_vel.get(id(comp), 0.0)
+                cfr = int(self.walk_anim + cidx * 2.3) % 8
                 if comp.dying:
                     cpose = "dying"
                 elif canim.attack_t > 0.0:
                     cpose = "attack"
-                elif self.is_moving and not in_fight:
+                    cfr = int((0.34 - canim.attack_t) * 14.0) % 4
+                elif canim.react_t > 0.0 and canim.react_pose:
+                    cpose = canim.react_pose
+                    cfr = int(self.time * 7.0) % 4
+                elif cvel > 105.0 or (self.is_moving and abs(self.vel_x) > 112.0 and not in_fight):
+                    cpose = "run"
+                elif (self.is_moving and not in_fight) or cvel > 12.0:
                     cpose = "walk"
+                elif is_rain and not in_fight:
+                    cpose = "rain"
                 else:
                     cpose = "idle"
-                sp = self.atlas.actor_sprite(cstyle, cpose, pf8, cface)
+                sp = self.atlas.actor_sprite(cstyle, cpose, cfr, cface)
                 sw, sh = sp.get_size()
                 sc.blit(sp, (sx - sw // 2, GROUND_Y - sh + 3))
                 if canim.hit_flash > 0.0:
@@ -1509,8 +1578,20 @@ class PixelWorld:
             sw, sh = vs.get_size()
             sc.blit(vs, (psx - sw // 2, GROUND_Y - sh + 5))
         else:
-            ppose = "attack" if (self.attack_pose_t > 0 or panim.attack_t > 0) else ("walk" if self.is_moving else "idle")
-            sp = self.atlas.actor_sprite(pstyle, ppose, pf8, self.facing)
+            pfr = pf8
+            if self.attack_pose_t > 0 or panim.attack_t > 0:
+                ppose = "attack"
+                pfr = int(self.time * 14.0) % 4
+            elif panim.react_t > 0.0 and panim.react_pose and not self.is_moving:
+                ppose = panim.react_pose
+                pfr = int(self.time * 7.0) % 4
+            elif self.is_moving:
+                ppose = "run" if abs(self.vel_x) > 112.0 else "walk"
+            elif is_rain and not in_fight:
+                ppose = "rain"
+            else:
+                ppose = "idle"
+            sp = self.atlas.actor_sprite(pstyle, ppose, pfr, self.facing)
             sw, sh = sp.get_size()
             sc.blit(sp, (psx - sw // 2, GROUND_Y - sh + 3))
             if panim.hit_flash > 0.0:

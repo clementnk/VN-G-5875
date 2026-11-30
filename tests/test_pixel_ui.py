@@ -551,3 +551,48 @@ def test_gear_only_loot_dismantle_lol_skills_and_window_maximize(tmp_path):
     pg = a.pg
     a.handle(pg.event.Event(pg.VIDEORESIZE, w=1920, h=1080))
     a.frame()
+
+
+def test_idle_run_and_environment_event_reaction_animations(tmp_path, monkeypatch):
+    """Kiểm thử hoạt họa idle/walk/run 8 nhịp và phản ứng môi trường & sự kiện (mưa, chào, giật mình, reo mừng)."""
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+    s, a = _app(42, tmp_path)
+    atlas = a.pixel.atlas
+    pstyle = atlas.actor_style(s, s.player)
+
+    # 1. Toàn bộ pose mới của người (idle/walk/run/rain 8 frame, greet/cheer/startle/attack/dying 4 frame)
+    for pose in ("idle", "walk", "run", "rain", "greet", "cheer", "startle", "attack", "dying"):
+        for f in range(8):
+            assert atlas.actor_sprite(pstyle, pose, f, 1).get_size() == (30, 44)
+            assert atlas.actor_sprite(pstyle, pose, f, -1).get_size() == (30, 44)
+
+    # 2. Tiếp cận NPC -> kích hoạt phản ứng vẫy tay chào (`greet`)
+    npc_area = next(
+        ar for ar in areas.areas(s)
+        if not ar.blocked and any(e not in s.allies and not e.dying and not s.hostile(e) and "human" in e.tags for e in areas.people(s, ar))
+    )
+    areas.enter(s, npc_area.index)
+    a.modals.clear()
+    a.pixel._sync_layout(s, snap=True)
+    a.frame()
+    npc = next(e for e in areas.people(s, npc_area) if e not in s.allies and not e.dying and not s.hostile(e) and "human" in e.tags)
+    nx = a.pixel._actor_x[id(npc)]
+    a.pixel.player_x = nx - 30.0
+    a.pixel.update(0.03)
+    assert a.pixel.cfx.get(id(npc)).react_pose == "greet"
+
+    # 3. Tung [Q] Xung Kích gần dân làng -> kích hoạt phản ứng giật mình (`startle`)
+    assert a.pixel.cast_skill_q()
+    assert a.pixel.cfx.get(id(npc)).react_pose == "startle"
+
+    # 4. Thi triển [W] Hồi Máu AoE -> người chơi & đồng đội reo mừng (`cheer`)
+    assert a.pixel.cast_skill_w()
+    assert a.pixel.cfx.get(id(s.player)).react_pose == "cheer"
+
+    # 5. Thời tiết mưa & ban đêm vẽ mượt với pose che mưa + hơi thở đêm
+    if s.climate:
+        s.climate.weather_id = "mua_rao"
+        s.climate.minute = 22 * 60
+    a.pixel.update(0.03)
+    a.frame()
