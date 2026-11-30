@@ -21,6 +21,11 @@ class ActorAnim:
     knock_x: float = 0.0
     hit_flash: float = 0.0
     attack_t: float = 0.0
+    attack_dur: float = 0.62   # tổng thời lượng đòn chém để ánh xạ đủ 4 nhịp Total War
+    parry_t: float = 0.0       # hoạt họa đỡ đòn / gạt kiếm khi đối thủ đánh hụt
+    stagger_t: float = 0.0     # hoạt họa giật lùi khi trúng đòn
+    duel_target_id: int = 0    # đối thủ đang giao đấu trực diện
+    duel_face: int = 0         # hướng mặt giao đấu (-1 / 1)
     fall_t: float = 0.0        # 0..1: quá trình khụy gối & gục ngã khi hấp hối
     was_dying: bool = False
     react_pose: str = ""       # "greet" | "cheer" | "startle"
@@ -69,8 +74,8 @@ class CombatFX:
         self.q_cd_max: float = 3.5
         self.w_cd: float = 0.0
         self.w_cd_max: float = 8.0
-        # Nhịp giao tranh thời gian thực giữa hộ vệ & kẻ địch kiểu Kingdom Two Crowns
-        self.rt_clash_cd: float = 0.95
+        # Nhịp giao tranh thời gian thực giữa hộ vệ & kẻ địch (chậm rãi kiểu Total War để dễ quan sát & phản ứng)
+        self.rt_clash_cd: float = 1.35
         self._flash_cache: dict[tuple[int, tuple[int, int, int]], object] = {}
 
     def reset(self) -> None:
@@ -81,7 +86,7 @@ class CombatFX:
         self.atk_cd = 0.0
         self.q_cd = 0.0
         self.w_cd = 0.0
-        self.rt_clash_cd = 0.95
+        self.rt_clash_cd = 1.35
 
     def get(self, actor_id: int) -> ActorAnim:
         a = self.anims.get(actor_id)
@@ -100,26 +105,56 @@ class CombatFX:
                        hit: bool, damage: int, killed: bool, dying: bool, ground_y: int) -> None:
         direction = 1.0 if tx >= sx else -1.0
         sa = self.get(src_id)
-        sa.attack_t = 0.34
-        sa.lunge_x = direction * 11.0
+        sa.attack_dur = 0.62
+        sa.attack_t = 0.62
+        sa.lunge_x = direction * 15.0
+        sa.duel_target_id = dst_id
+        sa.duel_face = int(direction)
 
-        if not hit:
-            return
         ta = self.get(dst_id)
-        ta.hit_flash = 0.20
-        ta.knock_x = direction * (11.0 if damage >= 2 or killed else 6.5)
+        ta.duel_target_id = src_id
+        ta.duel_face = -int(direction)
+
+        # Vệt chém / chạm vũ khí giữa người đánh và người bị đánh để thấy rõ ai đang đánh ai
+        mid_x = sx + (tx - sx) * 0.62 if abs(tx - sx) <= 72.0 else tx - direction * 10.0
+        if not hit:
+            # Đỡ đòn / gạt kiếm kiểu Total War: đối thủ giơ vũ khí đỡ + tia lửa thép tóe ra giữa hai người!
+            ta.parry_t = 0.50
+            ta.knock_x = direction * 4.0
+            self.waves.append(Shockwave(
+                mid_x, ground_y - 22.0, 3.0, 20.0, 0.34, 0.34, (255, 244, 178), kind="parry", facing=int(direction),
+            ))
+            for _ in range(9):
+                ang = self._rng.uniform(-2.8, -0.3)
+                spd = self._rng.uniform(42.0, 105.0)
+                self.particles.append(CombatParticle(
+                    mid_x, ground_y - self._rng.uniform(16.0, 28.0),
+                    math.cos(ang) * spd, math.sin(ang) * spd - 12.0,
+                    self._rng.uniform(0.22, 0.45), 0.45,
+                    self._rng.choice((PAL["white"], PAL["gold_h"], (255, 224, 130))),
+                    size=1, gravity=220.0,
+                ))
+            return
+
+        ta.stagger_t = 0.46
+        ta.hit_flash = 0.24
+        ta.knock_x = direction * (13.5 if damage >= 2 or killed else 8.5)
+        self.waves.append(Shockwave(
+            mid_x, ground_y - 21.0, 4.0, 24.0, 0.32, 0.32,
+            PAL["gold_h"] if damage >= 2 else PAL["white"], kind="melee_clash", facing=int(direction),
+        ))
 
         # Tia lửa va chạm & vệt máu sống động
-        n_sparks = 14 if (killed or damage >= 2) else 8
+        n_sparks = 14 if (killed or damage >= 2) else 9
         for _ in range(n_sparks):
-            ang = self._rng.uniform(-2.6, -0.5) if direction > 0 else self._rng.uniform(-2.6, -0.5)
+            ang = self._rng.uniform(-2.6, -0.5)
             spd = self._rng.uniform(35.0, 115.0)
             vx = direction * abs(math.cos(ang)) * spd + self._rng.uniform(-25.0, 25.0)
             vy = math.sin(ang) * spd - 20.0
             col = self._rng.choice((PAL["gold_h"], PAL["white"], PAL["crimson_h"], (255, 168, 72)))
             self.particles.append(CombatParticle(
                 tx, ground_y - self._rng.uniform(14.0, 28.0),
-                vx, vy, self._rng.uniform(0.24, 0.52), 0.52, col,
+                vx, vy, self._rng.uniform(0.26, 0.56), 0.56, col,
                 size=2 if damage >= 2 else 1, gravity=240.0,
             ))
 
@@ -198,7 +233,7 @@ class CombatFX:
                 a.was_dying = True
                 a.fall_t = max(a.fall_t, 0.01)
 
-        decay = max(0.0, 1.0 - min(1.0, eff_dt * 11.0))
+        decay = max(0.0, 1.0 - min(1.0, eff_dt * 5.2))
         for aid, a in list(self.anims.items()):
             a.lunge_x *= decay
             a.knock_x *= decay
@@ -210,6 +245,10 @@ class CombatFX:
                 a.hit_flash = max(0.0, a.hit_flash - dt)
             if a.attack_t > 0.0:
                 a.attack_t = max(0.0, a.attack_t - eff_dt)
+            if a.parry_t > 0.0:
+                a.parry_t = max(0.0, a.parry_t - eff_dt)
+            if a.stagger_t > 0.0:
+                a.stagger_t = max(0.0, a.stagger_t - eff_dt)
             if a.react_t > 0.0:
                 a.react_t = max(0.0, a.react_t - dt)
                 if a.react_t <= 0.0:
@@ -287,6 +326,24 @@ class CombatFX:
                 pg.draw.arc(arc_s, (*w.color, int(240 * frac)), (2, 2, 28, 32), start_a, end_a, 3)
                 pg.draw.arc(arc_s, (*PAL["white"], int(200 * frac)), (5, 5, 22, 26), start_a, end_a, 1)
                 sc.blit(arc_s, (cx - 16, sy - 18))
+            elif w.kind == "melee_clash":
+                # Vệt chém cận chiến uốn cong hướng về phía đối thủ
+                arc_s = pg.Surface((26, 28), pg.SRCALPHA)
+                start_a = -1.1 if w.facing > 0 else math.pi - 1.1
+                end_a = 1.1 if w.facing > 0 else math.pi + 1.1
+                pg.draw.arc(arc_s, (*w.color, int(235 * frac)), (2, 2, 22, 24), start_a, end_a, 2)
+                pg.draw.arc(arc_s, (*PAL["white"], int(190 * frac)), (4, 4, 18, 20), start_a, end_a, 1)
+                sc.blit(arc_s, (sx - 13, sy - 14))
+            elif w.kind == "parry":
+                # Tia chữ X thép chạm nhau sáng chói khi đỡ đòn kiểu Total War
+                arm = max(3, int(rad * 0.55))
+                col_a = (*w.color, int(245 * frac))
+                ps = pg.Surface((arm * 2 + 6, arm * 2 + 6), pg.SRCALPHA)
+                cxy = arm + 3
+                pg.draw.line(ps, col_a, (cxy - arm, cxy - arm), (cxy + arm, cxy + arm), 2)
+                pg.draw.line(ps, col_a, (cxy - arm, cxy + arm), (cxy + arm, cxy - arm), 2)
+                pg.draw.circle(ps, (*PAL["white"], int(220 * frac)), (cxy, cxy), max(2, arm // 3))
+                sc.blit(ps, (sx - cxy, sy - cxy))
             else:  # collapse
                 ring = pg.Surface((rad * 2 + 4, max(8, rad // 2 + 4)), pg.SRCALPHA)
                 rh = max(4, rad // 2)

@@ -596,3 +596,112 @@ def test_idle_run_and_environment_event_reaction_animations(tmp_path, monkeypatc
         s.climate.minute = 22 * 60
     a.pixel.update(0.03)
     a.frame()
+
+
+def test_instant_e_loot_no_popup_and_floating_text(tmp_path, monkeypatch):
+    """Nhấn [E] loot đồ gom tất cả vào túi ngay, KHÔNG mở popup, hiện chữ bay lên chầm chậm theo thời gian thực."""
+    from game.loot import Pile
+    from game.gear import Weapon
+
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+    s, a = _app(42, tmp_path)
+    a.modals.clear()
+    a.go("hub")
+
+    # Đặt một đống đồ rơi ngay tại vị trí người chơi
+    pos = s.player.pos
+    wid = next(iter(DATA.weapons))
+    s.piles[pos] = Pile(scrap=25, gear=[Weapon.from_data(DATA, wid)])
+    scrap_before = s.scrap
+    gear_before = len(s.inventory_entries())
+    a.pixel.floats.clear()
+    a.frame()
+
+    # Tìm vật thể pile và bấm [E] (interact_nearest)
+    pile_it = next(it for it in a.pixel.interactables if it.kind == "pile")
+    a.pixel.nearest = pile_it
+    assert a.pixel.interact_nearest()
+    # Không mở bất kỳ popup nào!
+    assert not a.modals
+    # Toàn bộ tiền và trang bị đã vào túi
+    assert s.scrap == scrap_before + 25
+    assert len(s.inventory_entries()) >= gear_before + 1
+    assert pos not in s.piles or s.piles[pos].empty
+    # Có chữ nổi dạng loot bay lên chầm chậm theo thời gian thực
+    loot_floats = [f for f in a.pixel.floats if f.kind == "loot"]
+    assert len(loot_floats) >= 2
+    y0 = loot_floats[0].wy
+    for _ in range(15):
+        a.pixel.update(0.05)
+        a.frame()
+    assert loot_floats[0].wy < y0
+
+
+def test_total_war_npc_combat_guard_rush_no_pull_and_float_text(tmp_path, monkeypatch):
+    """Kiểm thử hoạt họa đối kháng Total War, nhịp đánh chậm rãi, hộ vệ lao tới đánh, không hút người chơi, chữ nổi kỹ năng/sát thương."""
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+    s, a = _app(42, tmp_path)
+    atlas = a.pixel.atlas
+    pstyle = atlas.actor_style(s, s.player)
+
+    # 1. Pose đối kháng Total War mới: attack, duel, parry, hit đều vẽ đầy đủ 4 frame
+    for pose in ("attack", "duel", "parry", "hit"):
+        for f in range(4):
+            assert atlas.actor_sprite(pstyle, pose, f, 1).get_size() == (30, 44)
+            assert atlas.actor_sprite(pstyle, pose, f, -1).get_size() == (30, 44)
+
+    # 2. Tạo hộ vệ & kẻ địch ngay trong khu hiện tại
+    s.scrap = 500
+    a.pixel.reset_for_state(s)
+    guard = s._make_enemy("scavver", s.player.x, s.player.y)
+    guard.companion = True
+    s.allies.append(guard)
+    s.make_companion(guard)
+    foe_pos = next(
+        p for p in areas.current(s).cells
+        if p != s.player.pos and s.active_actor_at(*p) is None
+    )
+    foe = s._make_enemy("scavver", *foe_pos)
+    foe.last_seen_player = s.player.pos
+    s.enemies.append(foe)
+    s.update_fov()
+    assert areas.in_combat(s)
+
+    a.modals.clear()
+    a.go("hub")
+    a.pixel.update(0.05)
+    a.frame()
+
+    # Người chơi đi lùi ra xa trận đánh -> không bị giật hút lại gần địch!
+    foe_x0 = a.pixel._foe_x[id(foe)]
+    far_x = max(24.0, foe_x0 - 150.0)
+    a.pixel.player_x = far_x
+    for _ in range(35):
+        a.pixel.update(0.04)
+    # Người chơi vẫn đứng yên ở xa, KHÔNG bị kéo về phía địch
+    assert abs(a.pixel.player_x - far_x) < 1.0
+    # Hộ vệ đã chủ động lao tới áp sát kẻ địch để giao chiến!
+    gx = a.pixel._comp_x[id(guard)]
+    fx = a.pixel._foe_x[id(foe)]
+    assert abs(gx - fx) <= 75.0
+    assert abs(gx - a.pixel.player_x) > 40.0
+
+    # 3. Hiệu ứng va chạm Total War (đánh trúng -> stagger + hit_flash; đánh hụt -> parry + tia lửa thép)
+    a.pixel.cfx.trigger_attack(id(guard), id(foe), gx, fx, True, 3, False, False, 176)
+    assert a.pixel.cfx.get(id(guard)).attack_t >= 0.55
+    assert a.pixel.cfx.get(id(foe)).stagger_t > 0.3
+    a.pixel.cfx.trigger_attack(id(foe), id(guard), fx, gx, False, 0, False, False, 176)
+    assert a.pixel.cfx.get(id(guard)).parry_t > 0.3
+    assert any(w.kind == "parry" for w in a.pixel.cfx.waves)
+
+    # 4. Chữ nổi tuyệt kỹ [Q] & [W] và hoạt họa phóng to -> thu vừa -> tan biến vẽ mượt không lỗi
+    a.pixel.floats.clear()
+    assert a.pixel.cast_skill_q()
+    assert any(f.kind == "skill" and "XUNG KÍCH" in f.text for f in a.pixel.floats)
+    assert a.pixel.cast_skill_w()
+    assert any(f.kind == "skill" and "HỒI PHỤC" in f.text for f in a.pixel.floats)
+    for _ in range(25):
+        a.pixel.update(0.08)
+        a.frame()

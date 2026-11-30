@@ -551,14 +551,54 @@ class PixelAtlas:
             cloak_s = (3, 4, 5, 4, 3, 5, 6, 4)[frame]
             hair_wind = 1 + (frame % 2)
         elif pose == "attack":
-            bob = (0, -1, 0, 0)[frame]
-            lean = (0, 2, 2, 1)[frame]
-            f_leg = ((3, 0), (5, 0), (4, 0), (2, 0))[frame]
-            b_leg = ((-2, 0), (-4, 0), (-3, 0), (-1, 0))[frame]
-            f_arm = (-2, 6, 7, 2)[frame]
-            b_arm = (2, -3, -2, 0)[frame]
-            f_arm_y = (9, 6, 7, 8)[frame]
-            cloak_s = (1, 6, 5, 2)[frame]
+            # 4 nhịp chém/đâm chuẩn Total War: 0 lấy đà -> 1 lao chém mạnh -> 2 vung theo đà -> 3 thu thế
+            bob = (0, -2, -1, 0)[frame]
+            lean = (-2, 3, 2, 1)[frame]
+            head_dx = (-1, 1, 1, 0)[frame]
+            f_leg = ((2, 0), (6, 0), (5, 0), (3, 0))[frame]
+            b_leg = ((-3, 0), (-5, 0), (-4, 0), (-2, 0))[frame]
+            f_arm = (-4, 7, 6, 3)[frame]
+            b_arm = (2, -4, -3, -1)[frame]
+            f_arm_y = (3, 5, 9, 7)[frame]
+            b_arm_y = (7, 9, 10, 9)[frame]
+            cloak_s = (1, 8, 6, 3)[frame]
+            hair_wind = (0, 3, 2, 1)[frame]
+        elif pose == "duel":
+            # Thế thủ sẵn sàng giao tranh: chân tấn vững, vũ khí giơ trước ngực, nhún nhịp quan sát đối thủ
+            bob = (1, 0, 1, 2)[frame]
+            lean = 1
+            f_leg = (4, 0)
+            b_leg = (-4, 0)
+            f_arm = (3, 4, 3, 2)[frame]
+            b_arm = (-2, -1, -2, -3)[frame]
+            f_arm_y = (6, 5, 6, 7)[frame]
+            b_arm_y = (8, 7, 8, 8)[frame]
+            cloak_s = (2, 3, 2, 3)[frame]
+        elif pose == "parry":
+            # Thế đỡ đòn / gạt kiếm: giơ vũ khí & khiên chắn chéo trước mặt, dồn trụ chân sau
+            bob = (0, 1, 1, 0)[frame]
+            lean = (-1, -2, -1, 0)[frame]
+            head_dx = (-1, -1, 0, 0)[frame]
+            f_leg = (3, 0)
+            b_leg = (-4, 0)
+            f_arm = (4, 5, 4, 3)[frame]
+            b_arm = (1, 2, 1, 0)[frame]
+            f_arm_y = (4, 3, 4, 5)[frame]
+            b_arm_y = (6, 5, 6, 7)[frame]
+            cloak_s = (4, 6, 5, 3)[frame]
+        elif pose == "hit":
+            # Trúng đòn giật lùi: đầu & thân ngả ngược, tay bung ra mất thăng bằng
+            bob = (-1, 0, 1, 0)[frame]
+            lean = (-2, -3, -2, -1)[frame]
+            head_dx = (-2, -2, -1, 0)[frame]
+            head_dy = (-1, 0, 1, 0)[frame]
+            f_leg = ((1, -1), (0, 0), (1, 0), (2, 0))[frame]
+            b_leg = ((-4, 0), (-5, 0), (-4, 0), (-3, 0))[frame]
+            f_arm = (-2, -3, -1, 0)[frame]
+            b_arm = (-4, -5, -3, -1)[frame]
+            f_arm_y = (5, 4, 6, 8)[frame]
+            b_arm_y = (6, 5, 7, 9)[frame]
+            cloak_s = (5, 7, 5, 3)[frame]
         elif pose == "rain":
             # Che mưa: khom nhẹ vai, giơ tay trước che đỉnh đầu/nón, áo choàng bay mạnh theo gió
             bob = (1, 1, 2, 1, 1, 1, 2, 1)[frame]
@@ -670,10 +710,17 @@ class PixelAtlas:
         pg.draw.rect(s, PAL["white"], (cx, sh_y, 2, 2))
         pg.draw.rect(s, PAL["gold"] if st.aura == "gold" else st.tunic_s, (tx, sh_y + 9, torso_w, 2))
 
-        # Khiên (nếu có)
+        # Khiên (nếu có — giơ cao che chắn phía trước khi parry / duel!)
         if st.shield:
-            pg.draw.rect(s, PAL["wood_s"], (cx - 5, sh_y + 3, 4, 9))
-            pg.draw.rect(s, PAL["wood_h"], (cx - 4, sh_y + 4, 2, 7))
+            if pose in ("parry", "duel"):
+                shx = cx + (3 if pose == "parry" else 2)
+                shy = sh_y + (1 if pose == "parry" else 3)
+                pg.draw.rect(s, PAL["wood_s"], (shx, shy, 4, 10))
+                pg.draw.rect(s, PAL["wood_h"], (shx + 1, shy + 1, 2, 8))
+                pg.draw.rect(s, PAL["steel"], (shx + 2, shy + 3, 2, 4))
+            else:
+                pg.draw.rect(s, PAL["wood_s"], (cx - 5, sh_y + 3, 4, 9))
+                pg.draw.rect(s, PAL["wood_h"], (cx - 4, sh_y + 4, 2, 7))
 
         # 6. Cổ & Đầu thanh thoát kiểu Not Tonight + chớp mắt tinh tế
         hx = cx + head_dx
@@ -726,27 +773,72 @@ class PixelAtlas:
         pg.draw.rect(s, PAL["skin_h"], (hand_x - 1, hand_y, 2, 2))
 
         if st.weapon == "rifle":
-            ry = hand_y - (3 if pose == "attack" else 1)
+            ry = hand_y - (3 if pose in ("attack", "duel") else 1)
             pg.draw.rect(s, PAL["wood"], (hand_x - 3, ry + 1, 6, 2))
             pg.draw.rect(s, PAL["steel_s"], (hand_x + 2, ry, 9, 2))
             pg.draw.rect(s, PAL["steel"], (hand_x + 3, ry, 7, 1))
+            if pose == "attack" and frame == 1:
+                pg.draw.circle(s, PAL["gold_h"], (min(w - 2, hand_x + 11), max(1, ry)), 2)
         elif st.weapon == "pistol":
             pg.draw.rect(s, PAL["steel"], (hand_x + 1, hand_y - 1, 5, 2))
             pg.draw.rect(s, PAL["wood"], (hand_x + 1, hand_y + 1, 2, 2))
+            if pose == "attack" and frame == 1:
+                pg.draw.circle(s, PAL["gold_h"], (min(w - 2, hand_x + 7), max(1, hand_y - 1)), 2)
         elif st.weapon == "spear":
-            tip_y = hand_y - 2 if pose == "attack" else hand_y - 13
-            tip_x = hand_x + (10 if pose == "attack" else 7)
-            pg.draw.line(s, PAL["wood_h"], (hand_x - 3, hand_y + 6), (tip_x, tip_y), 2)
-            pg.draw.polygon(s, PAL["steel"], [(tip_x, tip_y - 1), (tip_x + 3, tip_y), (tip_x, tip_y + 2)])
+            if pose == "attack":
+                # 0 rút giáo về sau, 1-2 đâm thẳng tắp về trước, 3 thu nhẹ
+                dx_sp = (4, 12, 10, 7)[frame]
+                dy_sp = (-6, -1, 1, -4)[frame]
+                tip_x, tip_y = hand_x + dx_sp, hand_y + dy_sp
+                pg.draw.line(s, PAL["wood_h"], (hand_x - 5, hand_y + 4), (tip_x, tip_y), 2)
+                pg.draw.polygon(s, PAL["steel"], [(tip_x, tip_y - 1), (tip_x + 3, tip_y), (tip_x, tip_y + 2)])
+                if frame == 1:
+                    pg.draw.line(s, PAL["white"], (tip_x - 3, tip_y), (min(w - 1, tip_x + 4), tip_y), 1)
+            elif pose == "parry":
+                pg.draw.line(s, PAL["wood_h"], (hand_x - 2, hand_y + 8), (hand_x + 3, hand_y - 10), 2)
+                pg.draw.polygon(s, PAL["steel"], [(hand_x + 3, hand_y - 11), (hand_x + 5, hand_y - 9), (hand_x + 2, hand_y - 8)])
+            elif pose == "duel":
+                tip_x, tip_y = hand_x + 9, hand_y - 4
+                pg.draw.line(s, PAL["wood_h"], (hand_x - 4, hand_y + 5), (tip_x, tip_y), 2)
+                pg.draw.polygon(s, PAL["steel"], [(tip_x, tip_y - 1), (tip_x + 3, tip_y), (tip_x, tip_y + 2)])
+            else:
+                tip_y = hand_y - 13
+                tip_x = hand_x + 7
+                pg.draw.line(s, PAL["wood_h"], (hand_x - 3, hand_y + 6), (tip_x, tip_y), 2)
+                pg.draw.polygon(s, PAL["steel"], [(tip_x, tip_y - 1), (tip_x + 3, tip_y), (tip_x, tip_y + 2)])
         elif st.weapon == "blade":
             if pose == "attack":
-                pg.draw.rect(s, PAL["steel"], (hand_x + 1, hand_y - 1, 10, 2))
-                pg.draw.rect(s, PAL["white"], (hand_x + 3, hand_y - 1, 7, 1))
+                if frame == 0:
+                    # Giơ kiếm lên cao lấy đà chém bổ
+                    pg.draw.line(s, PAL["steel"], (hand_x, hand_y), (hand_x - 4, hand_y - 10), 2)
+                    pg.draw.line(s, PAL["white"], (hand_x - 1, hand_y - 2), (hand_x - 4, hand_y - 10), 1)
+                elif frame == 1:
+                    # Vung kiếm chém mạnh về phía trước kèm vệt sáng lưỡi thép
+                    pg.draw.rect(s, PAL["steel"], (hand_x + 1, hand_y - 2, 11, 2))
+                    pg.draw.rect(s, PAL["white"], (hand_x + 3, hand_y - 2, 9, 1))
+                    pg.draw.arc(s, (255, 250, 220, 210), (hand_x - 2, hand_y - 10, 14, 16), -0.9, 0.9, 2)
+                elif frame == 2:
+                    # Chém quét xuống theo đà
+                    pg.draw.line(s, PAL["steel"], (hand_x + 1, hand_y), (hand_x + 9, hand_y + 6), 2)
+                    pg.draw.line(s, PAL["white"], (hand_x + 2, hand_y), (hand_x + 9, hand_y + 5), 1)
+                else:
+                    pg.draw.line(s, PAL["steel"], (hand_x + 1, hand_y), (hand_x + 7, hand_y - 5), 2)
+            elif pose == "parry":
+                # Dựng kiếm chắn dọc trước mặt gạt đòn địch
+                pg.draw.line(s, PAL["steel"], (hand_x + 2, hand_y + 3), (hand_x + 4, hand_y - 9), 2)
+                pg.draw.line(s, PAL["white"], (hand_x + 3, hand_y + 2), (hand_x + 4, hand_y - 9), 1)
+            elif pose == "duel":
+                # Giơ kiếm chĩa chéo sẵn sàng giao đấu
+                pg.draw.line(s, PAL["steel"], (hand_x + 1, hand_y), (hand_x + 8, hand_y - 6), 2)
+                pg.draw.line(s, PAL["white"], (hand_x + 3, hand_y - 2), (hand_x + 8, hand_y - 6), 1)
             else:
                 pg.draw.line(s, PAL["steel"], (hand_x + 1, hand_y), (hand_x + 6, hand_y - 8), 2)
         elif st.weapon == "bow":
             pg.draw.arc(s, PAL["wood_h"], (hand_x, hand_y - 7, 6, 14), -1.4, 1.4, 2)
             pg.draw.line(s, PAL["white"], (hand_x + 2, hand_y - 6), (hand_x + 2, hand_y + 6), 1)
+        elif pose == "attack" and frame == 1:
+            # Đấm / cận chiến tay không cũng có vệt gió vung tay rõ rệt
+            pg.draw.arc(s, (255, 245, 220, 185), (hand_x - 2, hand_y - 6, 10, 12), -0.9, 0.9, 2)
         return s
 
     def _draw_beast(self, body: str, pose: str, frame: int):
