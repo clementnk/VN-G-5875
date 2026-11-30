@@ -222,25 +222,95 @@ class PixelAtlas:
         return s
 
     def coin_pouch(self, coins: int):
-        """Túi tiền vàng góc phải kiểu Kingdom Two Crowns (đầy lên theo số quan tiền)."""
-        level = 0 if coins <= 0 else min(6, 1 + coins // 15)
-        s = self._pouches.get(level)
+        """Túi tiền kiểu Kingdom Two Crowns hiển thị thực tế 4 mệnh giá bên trong:
+        Đồng (nâu đỏ), Bạc (trắng sáng), Vàng (vàng rực) và Kim cương (xanh ngọc lấp lánh)."""
+        from game import currency
+        parts = currency.breakdown(coins)
+        key = (
+            min(3, parts["diamond"]),
+            min(4, parts["gold"]),
+            min(4, parts["silver"]),
+            min(4, parts["copper"]),
+        )
+        s = self._pouches.get(key)
         if s is not None:
             return s
         pg = self.pg
-        s = self._surf(34, 38, alpha=True)
-        # Miệng túi & thân vải bố bán trong suốt để thấy đồng tiền vàng bên trong
-        pg.draw.polygon(s, (112, 92, 66, 220), [(11, 4), (23, 4), (20, 11), (14, 11)])
-        pg.draw.ellipse(s, (92, 74, 52, 215), (5, 10, 24, 26))
-        pg.draw.ellipse(s, (148, 124, 92, 230), (6, 11, 22, 24), 2)
-        pg.draw.line(s, PAL["gold_s"], (11, 10), (23, 10), 2)
-        # Đồng tiền vàng xếp chồng bên trong túi
-        slots = [(12, 29), (20, 29), (16, 26), (11, 23), (21, 23), (16, 19)]
-        for cx, cy in slots[:level]:
-            pg.draw.circle(s, PAL["gold_s"], (cx, cy), 4)
-            pg.draw.circle(s, PAL["gold"], (cx, cy), 3)
-            pg.draw.rect(s, PAL["gold_h"], (cx - 1, cy - 2, 2, 1))
-        self._pouches[level] = s
+        s = self._surf(38, 44, alpha=True)
+        # Miệng túi thắt dây + thân túi vải bố bán trong suốt kiểu Kingdom Two Crowns
+        pg.draw.polygon(s, (104, 84, 58, 225), [(11, 3), (27, 3), (23, 12), (15, 12)])
+        pg.draw.polygon(s, (148, 122, 88, 235), [(12, 4), (26, 4), (22, 11), (16, 11)], 1)
+        pg.draw.ellipse(s, (78, 62, 44, 215), (4, 11, 30, 31))
+        pg.draw.ellipse(s, (154, 128, 94, 238), (5, 12, 28, 29), 2)
+        pg.draw.line(s, PAL["gold_s"], (12, 11), (26, 11), 2)
+        pg.draw.line(s, PAL["gold_h"], (14, 11), (24, 11), 1)
+
+        # Xếp các đồng tiền & kim cương theo từng tầng từ đáy lên miệng túi
+        draw_list: list[str] = []
+        for denom, cnt in (("copper", key[3]), ("silver", key[2]), ("gold", key[1]), ("diamond", key[0])):
+            draw_list.extend([denom] * cnt)
+        slots = [
+            (13, 34), (21, 35), (26, 32), (10, 31),
+            (18, 30), (24, 27), (12, 26), (19, 25),
+            (25, 22), (14, 21), (20, 19), (17, 16),
+        ]
+        for denom, (cx, cy) in zip(draw_list[:len(slots)], slots):
+            if denom == "diamond":
+                pg.draw.polygon(s, (42, 168, 216), [(cx, cy - 4), (cx + 4, cy), (cx, cy + 4), (cx - 4, cy)])
+                pg.draw.polygon(s, (158, 240, 255), [(cx, cy - 3), (cx + 2, cy - 1), (cx, cy + 1), (cx - 2, cy - 1)])
+                s.set_at((cx, cy - 2), PAL["white"])
+            elif denom == "gold":
+                pg.draw.circle(s, PAL["gold_s"], (cx, cy), 4)
+                pg.draw.circle(s, PAL["gold"], (cx, cy), 3)
+                pg.draw.rect(s, PAL["gold_h"], (cx - 1, cy - 2, 2, 1))
+            elif denom == "silver":
+                pg.draw.circle(s, (116, 126, 140), (cx, cy), 4)
+                pg.draw.circle(s, (206, 216, 228), (cx, cy), 3)
+                pg.draw.rect(s, PAL["white"], (cx - 1, cy - 2, 2, 1))
+            else:  # copper (tiền đồng lỗ vuông)
+                pg.draw.circle(s, (112, 58, 30), (cx, cy), 4)
+                pg.draw.circle(s, (194, 114, 62), (cx, cy), 3)
+                pg.draw.rect(s, (68, 34, 18), (cx - 1, cy - 1, 2, 2))
+        if len(self._pouches) > 256:
+            self._pouches.clear()
+        self._pouches[key] = s
+        return s
+
+    def coin_sprite(self, denom: str, frame: int = 0):
+        """Sprite 10×10 quay 4 nhịp cho 4 loại tiền: đồng, bạc, vàng, kim cương."""
+        f4 = frame % 4
+        key = ("coin_sp", denom, f4)
+        s = self._icons.get(key)
+        if s is not None:
+            return s
+        pg = self.pg
+        s = self._surf(10, 10, alpha=True)
+        # Bề rộng thu hẹp dần theo góc xoay 4 nhịp
+        rx = (4, 3, 1, 3)[f4]
+        cx, cy = 5, 5
+        if denom == "diamond":
+            w = max(2, rx)
+            pg.draw.polygon(s, (34, 148, 204), [(cx, cy - 4), (cx + w, cy), (cx, cy + 4), (cx - w, cy)])
+            pg.draw.polygon(s, (148, 236, 255), [(cx, cy - 3), (cx + max(1, w - 1), cy), (cx, cy + 2), (cx - max(1, w - 1), cy)])
+            if f4 in (0, 2):
+                s.set_at((cx, cy - 2), PAL["white"])
+        elif denom == "gold":
+            pg.draw.ellipse(s, PAL["gold_s"], (cx - rx, cy - 4, rx * 2 + 1, 9))
+            if rx >= 2:
+                pg.draw.ellipse(s, PAL["gold"], (cx - rx + 1, cy - 3, max(1, rx * 2 - 1), 7))
+                s.set_at((cx, cy - 2), PAL["gold_h"])
+        elif denom == "silver":
+            pg.draw.ellipse(s, (108, 118, 134), (cx - rx, cy - 4, rx * 2 + 1, 9))
+            if rx >= 2:
+                pg.draw.ellipse(s, (206, 218, 230), (cx - rx + 1, cy - 3, max(1, rx * 2 - 1), 7))
+                s.set_at((cx, cy - 2), PAL["white"])
+        else:  # copper
+            pg.draw.ellipse(s, (104, 52, 26), (cx - rx, cy - 4, rx * 2 + 1, 9))
+            if rx >= 2:
+                pg.draw.ellipse(s, (194, 112, 60), (cx - rx + 1, cy - 3, max(1, rx * 2 - 1), 7))
+                if rx >= 3:
+                    pg.draw.rect(s, (66, 32, 16), (cx - 1, cy - 1, 2, 2))
+        self._icons[key] = s
         return s
 
     def icon(self, kind: str):

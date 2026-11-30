@@ -48,8 +48,11 @@ def test_not_tonight_sprites_kingdom_mounts_coin_pouch_and_lighting(tmp_path):
     for vdef in DATA.vehicles["vehicles"]:
         for f in range(8):
             assert atlas.vehicle_sprite(vdef["id"], f, 1, pstyle).get_size() == (64, 56)
-    for coins in (0, 10, 50, 200):
-        assert atlas.coin_pouch(coins).get_size() == (34, 38)
+    for coins in (0, 10, 50, 260, 512):
+        assert atlas.coin_pouch(coins).get_size() == (38, 44)
+    for d in ("copper", "silver", "gold", "diamond"):
+        for f in range(4):
+            assert atlas.coin_sprite(d, f).get_size() == (10, 10)
     for icon in ("coin", "heart", "crown", "sword"):
         assert atlas.icon(icon).get_size() == (16, 16)
     for pk in ("container", "corpse", "pile", "clue", "haunt", "campfire_site"):
@@ -252,6 +255,76 @@ def test_kingdom_hire_and_upgrade_guard_in_ui(tmp_path, monkeypatch):
     a.go("camp", tab="team")
     a.frame()
     assert any("Nâng cấp (" in lbl for lbl in a.labels())
+
+
+def test_currency_rates_and_overpay_change_return(tmp_path, monkeypatch):
+    """Kiểm thử quy ước 1 KC = 5 Vàng, 1 Vàng = 5 Bạc, 1 Bạc = 10 Đồng, túi tiền Kingdom & thối tiền dư."""
+    from game import camps, companions as comp_mod, currency
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_base", 0.0)
+    monkeypatch.setitem(DATA.areas["areas"], "ambush_per_danger", 0.0)
+
+    # 1. Quy ước tỷ giá chuẩn xác
+    assert currency.SILVER == 10 * currency.COPPER
+    assert currency.GOLD == 5 * currency.SILVER == 50
+    assert currency.DIAMOND == 5 * currency.GOLD == 250
+    assert currency.breakdown(317) == {"diamond": 1, "gold": 1, "silver": 1, "copper": 7}
+    assert currency.value_of(currency.breakdown(789)) == 789
+    ch, parts = currency.make_change(paid=50, price=12)
+    assert ch == 38 and parts == {"diamond": 0, "gold": 0, "silver": 3, "copper": 8}
+    ch2, parts2 = currency.make_change(paid=250, price=12)
+    assert ch2 == 238 and parts2 == {"diamond": 0, "gold": 4, "silver": 3, "copper": 8}
+
+    # 2. Mua hàng ở thương nhân đưa dư 1 đồng vàng (50) -> người bán thối lại tiền & tạo hoạt họa xu bay về túi
+    s, a = _app(42, tmp_path)
+    camp = camps.here(s)
+    assert camp is not None
+    areas.enter(s, areas.at(s, camp.center).index)
+    a.modals.clear()
+    a.pixel._sync_layout(s, snap=True)
+    merchant = next(e for e in camps.members(s, camp) if e.role == camps.MERCHANT)
+    merchant.stock = {"gao": 3}
+    s.player.x, s.player.y = merchant.pos
+    s.scrap = 300
+    price = camps.buy_price(s, merchant, "gao")
+    assert price < 50
+    assert camps.buy(s, merchant, "gao", tendered=50)
+    assert s.scrap == 300 - price
+    assert "thối lại" in s.messages[-1]
+    a.pixel.update(0.02)
+    assert any(fc.to_pouch for fc in a.pixel.flying_coins)
+
+    # 3. Đứng gần dân làng thuê được -> chọn Vàng (phím 3) và nhấn [S] thả 1 đồng vàng -> thuê hộ vệ & thối lại tiền!
+    hireable = next(e for e in areas.people(s, areas.current(s)) if comp_mod.can_hire_guard(s, e))
+    a.frame()
+    nx = a.pixel._actor_x[id(hireable)]
+    a.pixel.player_x = nx - 20.0
+    a.pixel.cam_x = a.pixel._clamp_cam(a.pixel.player_x - 240.0)
+    a.frame()
+    hcost = comp_mod.hire_cost(s, hireable)
+    assert hcost < 50
+    before = s.scrap
+    pg = a.pg
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_3))
+    assert a.pixel.selected_denom == "gold"
+    a.handle(pg.event.Event(pg.KEYDOWN, key=pg.K_s, scancode=getattr(pg, "KSCAN_S", 22)))
+    assert len(s.companions()) == 1
+    assert s.scrap == before - hcost
+    assert any(fc.to_pouch for fc in a.pixel.flying_coins)
+
+    # 4. Bấm mở khay túi tiền 4 mệnh giá & thả xu ra đường trống -> tự nhặt lại khi đi ngang
+    assert a.click_label("pouch:toggle") and a.pixel.pouch_open
+    a.frame()
+    assert "coin:diamond" in a.labels() and "coin:gold" in a.labels() and "coin:silver" in a.labels() and "coin:copper" in a.labels()
+    a.pixel.nearest = None
+    a.pixel.select_denom("copper")
+    before_drop = s.scrap
+    assert a.pixel.toss_coin()
+    assert s.scrap == before_drop - 1 and len(a.pixel.ground_coins) == 1
+    for _ in range(30):
+        a.pixel.update(0.05)
+    a.pixel.player_x = a.pixel.ground_coins[0].wx
+    a.pixel.update(0.05)
+    assert s.scrap == before_drop and len(a.pixel.ground_coins) == 0
 
 
 def test_bases_place_cover_bugfix():

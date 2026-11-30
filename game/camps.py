@@ -451,7 +451,8 @@ def can_trade(state, e) -> str | None:
     return None
 
 
-def buy(state, e, iid: str) -> bool:
+def buy(state, e, iid: str, tendered: int | None = None) -> bool:
+    from game import currency
     why = can_trade(state, e)
     if why:
         state.log(why)
@@ -461,18 +462,27 @@ def buy(state, e, iid: str) -> bool:
         return False
     price = buy_price(state, e, iid)
     if state.scrap < price:
-        state.log(f"Không đủ quan tiền (cần {price}).")
+        state.log(f"Không đủ tiền (cần {currency.fmt(price)}).")
         return False
+    paid = price if (tendered is None or tendered < price or state.scrap < tendered) else int(tendered)
+    change, change_parts = currency.make_change(paid, price)
     state.scrap -= price
     e.purse += price
     take_supply(e.stock, iid)
     state.supplies[iid] += 1
     _settle(state, e, iid, -1, price)
-    state.log(f"Mua {state.item_def(iid)['name']} giá {price} quan tiền.")
+    item_name = state.item_def(iid)["name"]
+    if change > 0:
+        state.last_change = (e, change, change_parts, state.turn)
+        state.log(f"Bạn đưa {currency.fmt(paid)} mua {item_name} ({currency.fmt(price)}). "
+                  f"{e.name} thối lại {currency.fmt(change)}!")
+    else:
+        state.log(f"Mua {item_name} giá {currency.fmt(price)}.")
     return True
 
 
 def sell(state, e, iid: str) -> bool:
+    from game import currency
     why = can_trade(state, e)
     if why:
         state.log(why)
@@ -489,5 +499,6 @@ def sell(state, e, iid: str) -> bool:
     take_supply(state.supplies, iid)
     e.stock[iid] = e.stock.get(iid, 0) + 1
     _settle(state, e, iid, 1, -price)
-    state.log(f"Bán {state.item_def(iid)['name']} được {price} quan tiền.")
+    state.last_change = (e, price, currency.breakdown(price), state.turn)
+    state.log(f"Bán {state.item_def(iid)['name']} nhận {currency.fmt(price)}.")
     return True

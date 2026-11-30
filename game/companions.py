@@ -893,7 +893,7 @@ def upgrade(state, a, kind: str) -> bool:
         ch.health = ch.health_max
         wname = _equip_for_role(state, a, m.tier, upgrade_level(a, "combat"))
         aname = _equip_armor_for_level(state, a, upgrade_level(a, "vitality"), m.tier)
-        state.log(f"★ Thăng bậc {a.name} lên {tier_name(a)} (Bậc {m.tier}, -{cost} quan): +{m.tier - 1} xúc xắc đánh, {wname} & {aname}!")
+        state.log(f"[THĂNG BẬC] {a.name} lên {tier_name(a)} (Bậc {m.tier}, -{cost} đồng): +{m.tier - 1} xúc xắc đánh, {wname} & {aname}!")
         return True
 
     if kind == "switch_role":

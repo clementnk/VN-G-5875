@@ -1,6 +1,7 @@
 # Việt Nam 1858–1975 (VN-G-5875 · Kingdom Pixel RPG)
 
-Phiên bản **3.2.0**. Giao diện và cơ chế **Kingdom Two Crowns + tạo hình nhân vật Not Tonight**:
+Phiên bản **3.3.0**. Giao diện và cơ chế **Kingdom Two Crowns + tạo hình nhân vật Not Tonight**:
+- **Túi tiền & Tiền tệ 4 bậc kiểu Kingdom Two Crowns:** `1 Kim cương = 5 Đồng vàng · 1 Đồng vàng = 5 Đồng bạc · 1 Đồng bạc = 10 Đồng đồng`. Bấm vào túi tiền góc trên phải (hoặc phím `1`–`4`) để xem số lượng từng loại tiền và chọn mệnh giá thả xu; nhấn `S` / `↓` để tung xu trả trực tiếp trên đường (thuê hộ vệ, dựng trại, thả xuống đất rồi nhặt lại). Nếu đưa mệnh giá dư (trên đường hoặc khi mua hàng ở thương nhân), đối phương tự **thối tiền lại** kèm hoạt họa xu xoay bay vào túi tiền!
 - **Cơ chế Chỉ huy & Hộ vệ kiểu Kingdom Two Crowns:** Người chơi **không tự tấn công** mà thuê dân làng / người qua đường làm **hộ vệ** (tối đa 4 người) đi theo bảo vệ và chiến đấu thay mình; khác biệt nổi bật là có thể **nâng cấp hộ vệ** theo 3 nhánh (*Võ nghệ & Vũ khí*, *Giáp & Thể lực*, *Bản lĩnh*), chuyển vai *Cận chiến / Xạ thủ* và **thăng bậc từ Bậc I (Dân binh) → Bậc IV (Hộ vệ Tinh nhuệ)** với ngoại hình, vũ khí, giáp khiên và sức chiến đấu mạnh dần rõ rệt.
 - **Đồ họa & Camera Kingdom Two Crowns × Not Tonight:** 7 bộ nền địa hình Việt Nam cuộn parallax khâu liền mạch, bờ kè đá-đất nổi 18px cuộn 1:1, 4 công trình kiến trúc Gemini tách nền, nhân vật dáng cao thanh mảnh *Not Tonight* hoạt họa 8 nhịp & ngựa chiến *Kingdom* phi 8 nhịp, mặt nước phản chiếu 76px trong trẻo, túi tiền vàng góc phải và bản đồ đường local có chú giải.
 

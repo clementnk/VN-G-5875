@@ -170,7 +170,7 @@ def team(app) -> Page:
         role_lbl = comp.ROLE_CLASS_NAMES.get(comp.role_class_of(a), "Cận chiến")
         atk_b = comp.attack_bonus(st, a)
         rows = [
-            ("Bậc & Vai trò", f"★ {comp.tier_name(a)} (Bậc {tier}/4) · {role_lbl} · +{atk_b} xúc xắc đánh", "item"),
+            ("Bậc & Vai trò", f"{comp.tier_name(a)} (Bậc {tier}/4) · {role_lbl} · +{atk_b} xúc xắc đánh", "item"),
         ]
         if m is not None:
             about = "; ".join(st.data.companions["traits"][t]["about"] for t in m.traits)
@@ -208,7 +208,7 @@ def team(app) -> Page:
             next_tier = comp.TIER_NAMES.get(tier + 1, "Tối đa")
             p_btn = "Đã bậc tối đa" if p_cost is None else f"Thăng lên {next_tier} ({p_cost} quan)"
             pg.add(Row(
-                f"★ Thăng bậc hộ vệ · Hiện tại: {comp.tier_name(a)} ({tier}/4)",
+                f"Thăng bậc hộ vệ · Hiện tại: {comp.tier_name(a)} ({tier}/4)",
                 [("Mỗi bậc cộng +1 xúc xắc tấn công, rèn giáp/vũ khí tinh xảo và đổi tạo hình hộ vệ.", "item")],
                 [Btn(p_btn, app.act(_n(lambda idx: st.command("upgrade_companion", idx, "promote"), index)),
                      not p_why, p_why, kind="primary" if not p_why else "")],

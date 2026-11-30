@@ -314,9 +314,17 @@ class App:
                 self.toggle_drawer("world")
             elif ev.key == pg.K_m or sc == getattr(pg, "KSCAN_M", -1):
                 self.toggle_drawer("map")
+            elif self.view == "hub" and ev.key in (pg.K_1, pg.K_2, pg.K_3, pg.K_4):
+                idx = (pg.K_1, pg.K_2, pg.K_3, pg.K_4).index(ev.key)
+                self.pixel.select_denom(("copper", "silver", "gold", "diamond")[idx])
             elif self.view == "hub" and (
-                ev.key in (pg.K_e, pg.K_s, pg.K_DOWN, pg.K_SPACE)
-                or sc in (getattr(pg, "KSCAN_E", -1), getattr(pg, "KSCAN_S", -1), getattr(pg, "KSCAN_DOWN", -1))
+                ev.key in (pg.K_s, pg.K_DOWN)
+                or sc in (getattr(pg, "KSCAN_S", -1), getattr(pg, "KSCAN_DOWN", -1))
+            ):
+                self.pixel.toss_coin()
+            elif self.view == "hub" and (
+                ev.key in (pg.K_e, pg.K_SPACE)
+                or sc == getattr(pg, "KSCAN_E", -1)
             ):
                 self.pixel.interact_nearest()
 

@@ -283,8 +283,10 @@ def ritual(app) -> Page:
 # --- mua bán, bảng nhiệm vụ -----------------------------------------------------------------------
 
 def trade(e):
+    pay_state = {"denom": ""}  # "" = vừa đủ | "copper" | "silver" | "gold" | "diamond"
+
     def build(app) -> Page:
-        from game import camps
+        from game import camps, currency
         st = app.state
         why = camps.can_trade(st, e)
         if why:
@@ -292,28 +294,55 @@ def trade(e):
         wares = sorted(e.stock or {}, key=lambda i: st.item_def(i)["name"])
         mine = sorted((i for i, n in st.supplies.items() if n > 0), key=lambda i: st.item_def(i)["name"])
         off = camps.discount(st, e)
-        pg = Page(f"Mua bán với {e.name}", width=820,
-                  subtitle=f"Bạn có {st.scrap} quan tiền · người buôn còn {e.purse} vốn · "
-                           f"giảm giá nhờ Thuyết phục và thiện cảm: {round(off * 100)}%")
+        pg = Page(
+            f"Mua bán với {e.name}", width=860,
+            subtitle=f"Túi tiền: {currency.fmt(st.scrap)} · Vốn người bán: {currency.fmt(e.purse)} · "
+                     f"Giảm giá: {round(off * 100)}% (1 KC = 5 Vàng · 1 Vàng = 5 Bạc · 1 Bạc = 10 Đồng)",
+        )
+        # Bộ chọn mệnh giá đưa tiền (nếu đưa dư người bán tự thối lại thành tiền lẻ + hiệu ứng xu!)
+        cur_d = pay_state["denom"]
+        opts = [
+            ("", "Trả vừa đủ"),
+            ("copper", "Đưa Đồng (1)"),
+            ("silver", "Đưa Bạc (10)"),
+            ("gold", "Đưa Vàng (50)"),
+            ("diamond", "Đưa Kim cương (250)"),
+        ]
+        pg.add(Buttons([
+            Btn(lbl, (lambda d=d: pay_state.__setitem__("denom", d)), selected=cur_d == d)
+            for d, lbl in opts
+        ]))
         pg.add(H("Hàng của người buôn"))
         if not wares:
             pg.add(P("Sạp hết hàng. Mai quay lại.", "muted"))
         for iid in wares:
             price = camps.buy_price(st, e, iid)
             d = st.item_def(iid)
-            pg.add(Row(d["name"], [(d.get("description", ""), "muted")],
-                       [Btn(f"Mua {price}", app.act(lambda iid=iid: camps.buy(st, e, iid)), price <= st.scrap)],
-                       tag=f"còn {e.stock[iid]}"))
+            tend = currency.tendered_for_denom(st.scrap, price, cur_d or None)
+            can_buy = tend is not None and st.scrap >= price
+            extra_note = ""
+            if can_buy and tend is not None and tend > price:
+                extra_note = f"Đưa {currency.fmt(tend, True)} → thối lại {currency.fmt(tend - price, True)}"
+            desc_lines = [(d.get("description", ""), "muted")]
+            if extra_note:
+                desc_lines.append((extra_note, "item"))
+            pg.add(Row(
+                d["name"], desc_lines,
+                [Btn(f"Mua {currency.fmt(price, True)}",
+                     app.act(lambda iid=iid, t=tend: camps.buy(st, e, iid, tendered=t)),
+                     can_buy)],
+                tag=f"còn {e.stock[iid]}",
+            ))
         pg.add(H("Đồ của bạn"))
         if not mine:
             pg.add(P("Bạn không có gì để bán.", "muted"))
         for iid in mine:
             price = camps.sell_price(st, e, iid)
             pg.add(Row(st.item_def(iid)["name"], [],
-                       [Btn(f"Bán {price}", app.act(lambda iid=iid: camps.sell(st, e, iid)), price <= e.purse)],
+                       [Btn(f"Bán +{currency.fmt(price, True)}", app.act(lambda iid=iid: camps.sell(st, e, iid)), price <= e.purse)],
                        tag=f"có {st.supplies[iid]}"))
         for m in st.messages[-2:]:
-            pg.add(P(m, "muted", "small"))
+            pg.add(P(m, "item" if "thối lại" in m else "muted", "small"))
         return pg
     build.key = f"trade:{id(e)}"
     return build
