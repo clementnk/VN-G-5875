@@ -189,6 +189,7 @@ class PixelWorld:
     def _sync_events(self, state) -> None:
         """Đọc `state.events` (AttackEvent) để sinh hiệu ứng đạn/chém/sát thương trên cảnh pixel."""
         events = getattr(state, "events", None) or ()
+        fx_on = self.app.settings.combat_fx
         for ev in events:
             if ev.serial <= self.last_event_serial:
                 continue
@@ -198,10 +199,12 @@ class PixelWorld:
             if ev.by_player:
                 self.facing = 1 if tx >= sx else -1
                 self.attack_pose_t = 0.24
-            tkind = "blast" if ev.kind == "explosive" else ("bullet" if ev.ranged else "slash")
-            self.tracers.append(Tracer(sx, GROUND_Y - 14, tx, GROUND_Y - 14, tkind, 0.28, 0.28))
+            if fx_on:
+                tkind = "blast" if ev.kind == "explosive" else ("bullet" if ev.ranged else "slash")
+                self.tracers.append(Tracer(sx, GROUND_Y - 14, tx, GROUND_Y - 14, tkind, 0.28, 0.28))
             if ev.hit:
-                self.shake_t = max(self.shake_t, 0.16 if ev.damage >= 2 or ev.killed else 0.08)
+                if fx_on:
+                    self.shake_t = max(self.shake_t, 0.16 if ev.damage >= 2 or ev.killed else 0.08)
                 txt = f"HẠ GỤC! -{ev.damage}" if ev.killed else f"-{ev.damage}"
                 col = PAL["crimson_h"] if ev.target is state.player else PAL["gold_h"]
                 self.floats.append(FloatText(tx, GROUND_Y - 30, txt, col, 1.05, 1.05))
@@ -292,18 +295,21 @@ class PixelWorld:
         desired_cam = self._clamp_cam(self.player_x + look_ahead - VW * 0.5)
         self.cam_x += (desired_cam - self.cam_x) * min(1.0, dt * 6.5)
 
-        # Cập nhật hạt thời tiết
-        wid = st.climate.weather_id if st.climate else "nang"
-        if wid in ("mua_rao", "giong", "mua_phong_xa"):
-            vy = 210.0 if wid == "giong" else 145.0
-            vx = -65.0 if wid == "giong" else -26.0
-            for p in self._particles:
-                p[0] = (p[0] + vx * p[2] * dt) % VW
-                p[1] = (p[1] + vy * p[2] * dt) % BG_H
-        elif wid == "suong_khoi" or (st.climate and st.climate.phase in ("dusk", "night")):
-            for p in self._particles:
-                p[0] = (p[0] + (10.0 if wid == "suong_khoi" else 6.0) * p[2] * dt) % VW
-                p[1] = (p[1] + math.sin(self.time * 2.0 + p[3]) * 5.0 * dt) % (BG_H - 18)
+        # Cập nhật hạt thời tiết (bỏ qua hoàn toàn nếu người chơi tắt hiệu ứng thời tiết)
+        wfx = self.app.settings.weather_fx
+        if wfx != "off":
+            n_part = len(self._particles) if wfx == "full" else 22
+            wid = st.climate.weather_id if st.climate else "nang"
+            if wid in ("mua_rao", "giong", "mua_phong_xa"):
+                vy = 210.0 if wid == "giong" else 145.0
+                vx = -65.0 if wid == "giong" else -26.0
+                for p in self._particles[:n_part]:
+                    p[0] = (p[0] + vx * p[2] * dt) % VW
+                    p[1] = (p[1] + vy * p[2] * dt) % BG_H
+            elif wid == "suong_khoi" or (st.climate and st.climate.phase in ("dusk", "night")):
+                for p in self._particles[:min(n_part, 16)]:
+                    p[0] = (p[0] + (10.0 if wid == "suong_khoi" else 6.0) * p[2] * dt) % VW
+                    p[1] = (p[1] + math.sin(self.time * 2.0 + p[3]) * 5.0 * dt) % (BG_H - 18)
 
     def _check_area_crossing(self, st) -> None:
         """Khi đi bộ băng sang ranh giới khu kề bên, tự gọi `areas.enter`."""
@@ -694,6 +700,13 @@ class PixelWorld:
 
     def _apply_lighting(self, sc, phase: str, light: int, wid: str, lit_spots: list, psx: int) -> None:
         pg = self.pg
+        cfg = self.app.settings
+        if not cfg.lighting:
+            # Chế độ nhẹ: chỉ phủ nhẹ màn tối ban đêm, không tính quầng sáng / chớp
+            if phase == "night" or light < 55:
+                self._tint.fill((12, 18, 42, 72))
+                sc.blit(self._tint, (0, 0))
+            return
         if phase == "night" or light < 55:
             alpha = int(min(135, max(55, (100 - light) * 1.9)))
             self._tint.fill((12, 18, 42, alpha))
@@ -708,8 +721,8 @@ class PixelWorld:
             self._tint.fill((48, 76, 38, 42))
             sc.blit(self._tint, (0, 0))
 
-        # Chớp nhẹ khi trời giông
-        if wid == "giong" and (int(self.time * 7) % 41 == 0):
+        # Chớp nhẹ khi trời giông (chỉ khi bật thời tiết đầy đủ)
+        if cfg.weather_fx == "full" and wid == "giong" and (int(self.time * 7) % 41 == 0):
             self._tint.fill((220, 232, 255, 65))
             sc.blit(self._tint, (0, 0))
 
@@ -722,36 +735,54 @@ class PixelWorld:
             sc.blit(glow_p, (psx - 22, GROUND_Y - 34), special_flags=pg.BLEND_RGB_ADD)
 
     def _draw_weather(self, sc, wid: str, phase: str) -> None:
+        wfx = self.app.settings.weather_fx
+        if wfx == "off":
+            return
         pg = self.pg
+        n_part = len(self._particles) if wfx == "full" else 22
         if wid in ("mua_rao", "giong", "mua_phong_xa"):
             col = (132, 198, 118) if wid == "mua_phong_xa" else (178, 206, 234)
             dx = -4 if wid == "giong" else -2
             dy = 8 if wid == "giong" else 6
-            for p in self._particles:
+            for p in self._particles[:n_part]:
                 x, y = int(p[0]), int(p[1])
                 pg.draw.line(sc, col, (x, y), (x + dx, y + dy), 1)
         elif wid == "suong_khoi":
-            for p in self._particles[:14]:
+            for p in self._particles[:min(14, n_part)]:
                 pg.draw.rect(sc, (176, 188, 196), (int(p[0]), int(p[1]), 18, 1))
         elif phase in ("dusk", "night"):
             # Đom đóm làng quê Việt Nam bay lấp lánh
-            for i, p in enumerate(self._particles[:16]):
+            for i, p in enumerate(self._particles[:min(16, n_part)]):
                 if (int(self.time * 4 + i) % 3) != 0:
                     sc.set_at((int(p[0]), int(p[1]) % (GROUND_Y - 6)), PAL["gold_h"])
 
     def _draw_water_reflection(self, sc, phase: str, light: int) -> None:
         pg = self.pg
+        mode = self.app.settings.water_reflection
         # Đường mép bờ đất / đá sát mặt nước
         pg.draw.rect(sc, (26, 28, 32), (0, WATER_Y - 2, VW, 3))
-        # Cắt phần ảnh phía trên mặt nước để phản chiếu xuống (gồm cả nhân vật, công trình, ánh đèn!)
+        if mode == "off":
+            # Tắt phản chiếu: nền mặt sông tối giản (tiết kiệm tối đa CPU/GPU)
+            base = (14, 22, 34) if phase == "night" else (24, 38, 48)
+            pg.draw.rect(sc, base, (0, WATER_Y, VW, WATER_H))
+            shimmer = (96, 118, 138) if phase != "dusk" else (164, 112, 76)
+            for i in range(6):
+                sx = (i * 83 + 12) % (VW - 12)
+                sy = WATER_Y + 8 + (i * 7) % (WATER_H - 12)
+                pg.draw.line(sc, shimmer, (sx, sy), (sx + 10, sy), 1)
+            return
+        # Cắt phần ảnh phía trên mặt nước để phản chiếu xuống
         self._reflect_strip.blit(sc, (0, 0), (0, WATER_Y - WATER_H, VW, WATER_H))
         flipped = pg.transform.flip(self._reflect_strip, False, True)
-        # Gợn sóng ngang 14 dải mảnh (cực nhẹ CPU)
-        band_h = 4
-        t = self.time * 2.5
-        for i in range(0, WATER_H, band_h):
-            wave = int(math.sin(t + i * 0.24) * (1.2 + i * 0.04))
-            sc.blit(flipped, (wave, WATER_Y + i), (0, i, VW, band_h))
+        if mode == "static":
+            sc.blit(flipped, (0, WATER_Y))
+        else:
+            # Gợn sóng ngang 14 dải mảnh
+            band_h = 4
+            t = self.time * 2.5
+            for i in range(0, WATER_H, band_h):
+                wave = int(math.sin(t + i * 0.24) * (1.2 + i * 0.04))
+                sc.blit(flipped, (wave, WATER_Y + i), (0, i, VW, band_h))
         # Phủ màu mặt sông trầm + tia sáng gợn sóng
         wcol = (10, 18, 32, 138) if phase == "night" else (18, 34, 46, 118)
         self._water_tint.fill(wcol)
@@ -786,7 +817,7 @@ class PixelWorld:
                     cv.hit(pr, self.app.act(lambda i=a.index: areas.enter(st, i)), f"strip:{a.name}")
                 px += w_pill + 4
 
-        # Nút chuyển Toàn cảnh ở góc trên phải
+        # Nút chuyển Toàn cảnh ở góc trên phải + bộ đếm FPS nếu bật
         tog_lbl = "Thu gọn [Tab]" if self.cinematic else "Toàn cảnh [Tab]"
         tw = cv.size_of(tog_lbl, 12)[0] + 16
         tr = pg.Rect(rect.right - tw - 10, rect.y + 6, tw, 22)
@@ -794,6 +825,13 @@ class PixelWorld:
         cv.rect(tr, "line", 5, 1)
         cv.text(tog_lbl, tr.x + 8, tr.y + 3, "text", 12)
         cv.hit(tr, self.toggle_cinematic, "pixel:toggle_cinematic")
+        if self.app.settings.show_fps:
+            fps_txt = f"{int(round(self.app.fps_now))}/{self.app.settings.fps_limit} FPS · {self.app.frame_ms:.1f}ms"
+            fw = cv.size_of(fps_txt, 12)[0] + 14
+            fr = pg.Rect(tr.x - fw - 6, rect.y + 6, fw, 22)
+            cv.rect(fr, (14, 18, 24), 5)
+            cv.rect(fr, "good" if self.app.frame_ms < 12 else "warn", 5, 1)
+            cv.text(fps_txt, fr.x + 7, fr.y + 3, "good" if self.app.frame_ms < 12 else "warn", 12)
 
         # Số sát thương nổi
         for f in self.floats:

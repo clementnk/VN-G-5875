@@ -35,3 +35,8 @@ def morgue_dir() -> Path:
 def assets_dir() -> Path:
     """Thư mục tài nguyên chỉ đọc (ảnh pixel art...): đi cùng mã nguồn / giải nén bởi PyInstaller."""
     return REPO_DIR / "assets"
+
+
+def settings_path() -> Path:
+    """File cấu hình đồ họa / FPS của người chơi (cạnh exe hoặc trong saves/)."""
+    return save_dir() / "settings.json"

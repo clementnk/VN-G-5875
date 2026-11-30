@@ -258,7 +258,68 @@ def system(app) -> Page:
     pg.add(Buttons([Btn(f"Tự push khi trượt: {'BẬT' if st.auto_push else 'TẮT'}", app.act(lambda: st.command("push"))),
                     Btn(f"Tự chọn mục tiêu: {'BẬT' if st.auto_aim else 'TẮT'}", app.act(lambda: st.command("autoaim"))),
                     Btn(f"Chế độ dev (không chết): {'BẬT' if st.dev_mode else 'TẮT'}", app.act(lambda: st.command("dev")))]))
+    pg.add(*_graphics_blocks(app))
     return pg
+
+
+def _graphics_blocks(app) -> list:
+    from game.ui.settings import (
+        FPS_OPTIONS,
+        WATER_LABELS,
+        WATER_OPTIONS,
+        WEATHER_LABELS,
+        WEATHER_OPTIONS,
+        WINDOW_LABELS,
+        WINDOW_OPTIONS,
+    )
+    cfg = app.settings
+    preset = cfg.current_preset()
+
+    def set_preset(name: str):
+        def run():
+            cfg.apply_preset(name)
+            app.apply_display(save=True, resize=False)
+            app.say(f"Đã chọn mức đồ họa: {name.upper()} (khóa {cfg.fps_limit} FPS)")
+        return run
+
+    def cycle(attr: str, opts: tuple, resize: bool = False):
+        def run():
+            cur = getattr(cfg, attr)
+            nxt = opts[(opts.index(cur) + 1) % len(opts)] if cur in opts else opts[0]
+            setattr(cfg, attr, nxt)
+            app.apply_display(save=True, resize=resize)
+        return run
+
+    def toggle(attr: str, resize: bool = False):
+        def run():
+            setattr(cfg, attr, not getattr(cfg, attr))
+            app.apply_display(save=True, resize=resize)
+        return run
+
+    out = [
+        H("Hình ảnh & Hiệu suất", note="luôn khóa trần FPS để giữ mát máy và GPU (tối ưu cho Intel Iris Xe / 1080p)"),
+        Buttons([
+            Btn("Mức Thấp (30 FPS · siêu mát)", set_preset("low"), selected=preset == "low"),
+            Btn("Mức Trung bình (60 FPS · khuyên dùng)", set_preset("medium"), selected=preset == "medium"),
+            Btn("Mức Cao (60 FPS · đầy đủ)", set_preset("high"), selected=preset == "high"),
+        ]),
+        Buttons([
+            Btn(f"Giới hạn FPS: {cfg.fps_limit} FPS", cycle("fps_limit", FPS_OPTIONS)),
+            Btn(f"VSync (chống xé hình): {'BẬT' if cfg.vsync else 'TẮT'}", toggle("vsync", resize=True)),
+            Btn(f"Ẩn cửa sổ hạ 15 FPS: {'BẬT' if cfg.bg_throttle else 'TẮT'}", toggle("bg_throttle")),
+            Btn(f"Hiện FPS: {'BẬT' if cfg.show_fps else 'TẮT'}", toggle("show_fps")),
+        ]),
+        Buttons([
+            Btn(f"Phản chiếu mặt nước: {WATER_LABELS[cfg.water_reflection]}", cycle("water_reflection", WATER_OPTIONS)),
+            Btn(f"Ánh sáng & đèn lồng: {'BẬT' if cfg.lighting else 'TẮT'}", toggle("lighting")),
+            Btn(f"Thời tiết & đom đóm: {WEATHER_LABELS[cfg.weather_fx]}", cycle("weather_fx", WEATHER_OPTIONS)),
+            Btn(f"Hiệu ứng giao tranh: {'BẬT' if cfg.combat_fx else 'TẮT'}", toggle("combat_fx")),
+        ]),
+        Buttons([
+            Btn(f"Cửa sổ: {WINDOW_LABELS[cfg.window_mode]}", cycle("window_mode", WINDOW_OPTIONS, resize=True)),
+        ]),
+    ]
+    return out
 
 
 def _abandon(app) -> Page:

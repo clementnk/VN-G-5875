@@ -116,3 +116,43 @@ def test_player_multi_recipe_factory_requires_real_inputs():
     f.kind = multi_kind
     made = economy.work(s, f, random.Random(1), buyer=lambda iid, n: 0, can_buy=lambda r: False)
     assert sum(made.values()) == 0
+
+
+def test_display_settings_fps_cap_presets_and_persistence(tmp_path):
+    from game.ui.settings import DisplaySettings
+
+    p = tmp_path / "settings.json"
+    cfg = DisplaySettings()
+    assert cfg.fps_limit == 60 and cfg.current_preset() == "high"
+    cfg.apply_preset("low")
+    assert cfg.fps_limit == 30 and cfg.water_reflection == "off" and not cfg.lighting and cfg.weather_fx == "off"
+    assert cfg.save(p)
+    loaded = DisplaySettings.load(p)
+    assert loaded.fps_limit == 30 and loaded.current_preset() == "low"
+
+    # Cấu hình hỏng hoặc giá trị sai vẫn tự chuẩn hóa an toàn
+    p.write_text('{"fps_limit": 9999, "water_reflection": "bad"}', encoding="utf-8")
+    san = DisplaySettings.load(p)
+    assert san.fps_limit == 60 and san.water_reflection == "wave"
+
+    # Kiểm tra màn Hệ thống có đủ nút chỉnh đồ họa, khóa FPS và giảm 15 FPS khi ẩn cửa sổ
+    s, a = _app(42, tmp_path)
+    assert a.target_fps() == 60
+    a._focused = False
+    assert a.target_fps() == 15
+    a._focused = True
+    a.go("system")
+    a.frame()
+    assert a.click_label("Mức Thấp (30 FPS · siêu mát)")
+    assert a.settings.fps_limit == 30 and a.target_fps() == 30
+    assert a.click_label("Mức Trung bình (60 FPS · khuyên dùng)")
+    assert a.settings.fps_limit == 60 and a.settings.water_reflection == "static"
+    assert a.click_label("Hiện FPS: TẮT")
+    assert a.settings.show_fps is True
+    # Vẽ lại màn hub ở cả 3 mức để chắc chắn không lỗi
+    a.go("hub")
+    for preset in ("low", "medium", "high"):
+        a.settings.apply_preset(preset)
+        a.pixel.update(0.016)
+        a.frame()
+

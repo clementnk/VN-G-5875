@@ -11,3 +11,4 @@ crashlogs/
 *.sav
 *.zip
 *.egg-info/
+settings.json

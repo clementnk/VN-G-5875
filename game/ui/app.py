@@ -28,7 +28,7 @@ MIN_W, MIN_H = 1100, 680
 
 class App:
     def __init__(self, state=None, save_path=None, dev: bool = False, size: tuple[int, int] | None = None,
-                 headless: bool = False, data=None, new: bool = False):
+                 headless: bool = False, data=None, new: bool = False, settings_path=None):
         if headless:
             os.environ["SDL_VIDEODRIVER"] = "dummy"
         import pygame
@@ -37,18 +37,23 @@ class App:
         pygame.font.init()
         pygame.key.set_repeat(350, 40)
         self.headless = headless
-        if size is None:
-            info = pygame.display.Info()
-            size = (max(MIN_W, min(1440, info.current_w - 60)) if info.current_w > 0 else 1280,
-                    max(MIN_H, min(860, info.current_h - 100)) if info.current_h > 0 else 760)
-        flags = 0 if headless else pygame.RESIZABLE
-        self.screen = pygame.display.set_mode(size, flags)
+        from game.paths import settings_path as default_settings_path
+        from game.ui.settings import DisplaySettings
+        self.settings_path = Path(settings_path) if settings_path is not None else default_settings_path()
+        self.settings = DisplaySettings() if (headless and settings_path is None) else DisplaySettings.load(self.settings_path)
+        self._explicit_size = size
+        self._display_info = pygame.display.Info()
+        self.screen = self._open_display(size)
         pygame.display.set_caption("Việt Nam 1858–1975 · Kingdom Pixel RPG")
         self.cv = Canvas(pygame, self.screen)
         from game.ui.pixel_world import PixelWorld
         self.pixel = PixelWorld(self)
         self._veil_cache: tuple[int, int, object] | None = None
         self._measure_surf = None
+        self._focused = True
+        self._last_input = time.monotonic()
+        self.fps_now = float(self.settings.fps_limit)
+        self.frame_ms = 0.0
         from game import save as saves
         self.save_path = Path(save_path or saves.default_path())
         self.state = state
@@ -72,6 +77,42 @@ class App:
             self.start = start.Flow(self, new=new)
         else:
             self.begin(state)
+
+    # --- hiển thị & giới hạn FPS ------------------------------------------------------------
+
+    def _open_display(self, size: tuple[int, int] | None = None):
+        pg = self.pg
+        if size is None:
+            size = self.settings.resolve_size(self._display_info.current_w, self._display_info.current_h, MIN_W, MIN_H)
+        if self.headless:
+            return pg.display.set_mode(size, 0)
+        flags = pg.FULLSCREEN if self.settings.window_mode == "fullscreen" else pg.RESIZABLE
+        vsync = 1 if self.settings.vsync else 0
+        try:
+            return pg.display.set_mode(size, flags, vsync=vsync)
+        except (pg.error, TypeError):
+            return pg.display.set_mode(size, flags)
+
+    def apply_display(self, save: bool = True, resize: bool = False) -> None:
+        """Áp dụng cấu hình FPS / VSync / độ phân giải và lưu ra settings.json."""
+        self.settings.sanitize()
+        if save and (not self.headless or self.settings_path is not None):
+            if not self.headless:
+                self.settings.save(self.settings_path)
+        if resize and not self.headless:
+            self.screen = self._open_display(None)
+            self.cv.surface = self.screen
+            self._veil_cache = None
+
+    def target_fps(self) -> int:
+        """Trần FPS hiện tại: luôn khóa cứng (30/60), tự hạ 15 FPS khi ẩn cửa sổ hoặc đứng yên ở menu."""
+        cap = int(self.settings.fps_limit)
+        if not self._focused and self.settings.bg_throttle:
+            return 15
+        if (self.start is not None or self.view != "hub") and self.task is None:
+            if time.monotonic() - self._last_input > 0.5:
+                return min(30, cap)
+        return cap
 
     # --- trạng thái ------------------------------------------------------------------------
 
@@ -125,7 +166,8 @@ class App:
         pg = self.pg
         clock = pg.time.Clock()
         while self.running:
-            dt = min(0.05, clock.tick(60) / 1000.0)
+            dt = min(0.05, clock.tick(self.target_fps()) / 1000.0)
+            t0 = time.perf_counter()
             for ev in pg.event.get():
                 self.handle(ev)
             if not self.running:
@@ -136,6 +178,11 @@ class App:
                 self.pixel.update(dt)
             self.frame()
             pg.display.flip()
+            ms = (time.perf_counter() - t0) * 1000.0
+            self.frame_ms = self.frame_ms * 0.85 + ms * 0.15
+            fps = clock.get_fps()
+            if fps > 0:
+                self.fps_now = fps
         return self.result
 
     def _tick_task(self) -> None:
@@ -150,22 +197,39 @@ class App:
         pg = self.pg
         if ev.type == pg.QUIT:
             self.quit_window()
+        elif ev.type in (getattr(pg, "WINDOWFOCUSLOST", -1), getattr(pg, "WINDOWMINIMIZED", -1)):
+            self._focused = False
+        elif ev.type in (getattr(pg, "WINDOWFOCUSGAINED", -1), getattr(pg, "WINDOWRESTORED", -1)):
+            self._focused = True
+            self._last_input = time.monotonic()
         elif ev.type == pg.VIDEORESIZE and not self.headless:
             w, h = max(MIN_W, ev.w), max(MIN_H, ev.h)
-            self.screen = pg.display.set_mode((w, h), pg.RESIZABLE)
+            vsync = 1 if self.settings.vsync else 0
+            try:
+                self.screen = pg.display.set_mode((w, h), pg.RESIZABLE, vsync=vsync)
+            except (pg.error, TypeError):
+                self.screen = pg.display.set_mode((w, h), pg.RESIZABLE)
             self.cv.surface = self.screen
+            self._veil_cache = None
+            self._last_input = time.monotonic()
         elif ev.type == pg.MOUSEBUTTONDOWN and ev.button == 1:
+            self._last_input = time.monotonic()
             if self.task is not None and hasattr(self.task, "cancel"):
                 self.task.cancel()
                 return
             self.click(ev.pos)
         elif ev.type == pg.MOUSEWHEEL:
+            self._last_input = time.monotonic()
             self.wheel(ev.y)
+        elif ev.type == pg.MOUSEMOTION:
+            self._last_input = time.monotonic()
         elif ev.type == pg.TEXTINPUT and self.focus:
+            self._last_input = time.monotonic()
             v = self.values.get(self.focus, "")
             if len(v) < 24:
                 self.values[self.focus] = v + ev.text
         elif ev.type == pg.KEYDOWN:
+            self._last_input = time.monotonic()
             self.key(ev)
 
     def key(self, ev) -> None:
