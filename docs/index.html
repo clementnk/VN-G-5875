@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1c1614" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="VN-G-5875" />
+  <title>VN-G-5875 · Reigns: Việt Nam 1858–1975</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="backdrop" class="backdrop"></div>
+  <div class="backdrop-vignette"></div>
+
+  <main class="shell" id="app">
+    <!-- MÀN HÌNH CHÍNH (TITLE) -->
+    <section id="screen-title" class="screen screen-title">
+      <div class="title-card">
+        <div class="title-banner-wrap">
+          <img src="assets/title_banner.png" alt="VN-G-5875" class="title-banner" />
+        </div>
+        <h1 class="title-heading">REIGNS: VIỆT NAM</h1>
+        <p class="title-years">1858 – 1975</p>
+        <p class="title-desc">
+          Cân bằng 4 trụ cột <strong>Dân Tâm · Quân Lực · Ngân Khố · Chính Danh</strong> qua từng lá bài lịch sử.
+        </p>
+
+        <div class="title-actions">
+          <button id="btn-continue" class="btn btn-primary hidden"></button>
+          <button id="btn-new" class="btn btn-primary">Bắt đầu ván mới (1858)</button>
+          <div class="title-row">
+            <button id="btn-title-chronicle" class="btn btn-ghost">Biên Niên Sử (0/9)</button>
+            <button id="btn-title-help" class="btn btn-ghost">Cách chơi</button>
+          </div>
+        </div>
+        <p class="title-foot">v4.0.0 · Vuốt thẻ Trái / Phải hoặc chạm nút lựa chọn</p>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH CHƠI CHÍNH (PLAY) -->
+    <section id="screen-play" class="screen screen-play hidden">
+      <!-- 4 TRỤ CỘT CÂN BẰNG -->
+      <header class="pillars-bar" id="pillars-bar"></header>
+
+      <!-- THANH THỜI KỲ & TIẾN TRÌNH 1858 -> 1975 -->
+      <div class="era-strip">
+        <div class="era-label">
+          <span id="era-year" class="era-year">Năm 1858</span>
+          <span class="era-sep">·</span>
+          <span id="era-name" class="era-name">Triều Nguyễn &amp; Kháng Pháp</span>
+        </div>
+        <div class="era-progress">
+          <div id="era-progress-fill" class="era-progress-fill"></div>
+          <div id="era-progress-dot" class="era-progress-dot"></div>
+        </div>
+      </div>
+
+      <!-- THÔNG BÁO CHUYỂN KỶ NGUYÊN -->
+      <div id="era-toast" class="era-toast hidden"></div>
+
+      <!-- KHUNG CHƠI THẺ BÀI -->
+      <div id="play-active" class="play-active">
+        <div class="dilemma-box">
+          <p id="dilemma-text" class="dilemma-text"></p>
+        </div>
+
+        <div class="card-stage" id="card-stage">
+          <div class="card-stack-back"></div>
+          <div id="swipe-card" class="swipe-card">
+            <div id="card-choice-banner" class="card-choice-banner"></div>
+            <div id="card-portrait" class="card-portrait"></div>
+            <div class="card-meta">
+              <div id="card-speaker" class="card-speaker"></div>
+              <div id="card-role" class="card-role"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="choice-row">
+          <button id="btn-left" class="choice-btn choice-left"></button>
+          <button id="btn-right" class="choice-btn choice-right"></button>
+        </div>
+      </div>
+
+      <!-- MÀN HÌNH KẾT THÚC TRIỀU ĐẠI -->
+      <div id="play-ending" class="ending-panel hidden">
+        <div id="ending-tag" class="ending-tag">TRIỀU ĐẠI KHÉP LẠI</div>
+        <h2 id="ending-title" class="ending-title"></h2>
+        <div id="ending-portrait" class="ending-portrait"></div>
+        <p id="ending-text" class="ending-text"></p>
+        <p id="ending-stats" class="ending-stats"></p>
+        <button id="btn-successor" class="btn btn-primary ending-btn">Đón Người Kế Nhiệm</button>
+      </div>
+
+      <!-- THANH CHÂN TRANG -->
+      <footer class="play-footer">
+        <div id="ruler-info" class="ruler-info"></div>
+        <div class="footer-btns">
+          <button id="btn-play-chronicle" class="mini-btn">Sử ký</button>
+          <button id="btn-play-menu" class="mini-btn">Menu</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <!-- HỘP THOẠI BIÊN NIÊN SỬ -->
+  <div id="modal-chronicle" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Biên Niên Sử &amp; Kết Cục</h2>
+        <button id="btn-close-chronicle" class="mini-btn">Đóng</button>
+      </div>
+      <p id="chronicle-summary" class="modal-sub"></p>
+      <div id="endings-grid" class="endings-grid"></div>
+      <h3 class="modal-sec-title">Các triều đại gần nhất</h3>
+      <div id="chronicle-list" class="chronicle-list"></div>
+    </div>
+  </div>
+
+  <!-- HỘP THOẠI CÁCH CHƠI -->
+  <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Cách chơi Reigns</h2>
+        <button id="btn-close-help" class="mini-btn">Đóng</button>
+      </div>
+      <ul class="help-list">
+        <li><strong>Vuốt thẻ sang Trái / Phải</strong> (hoặc chạm 2 nút bên dưới) để đưa ra quyết định.</li>
+        <li><strong>Chấm tròn trên 4 biểu tượng</strong> cho biết trụ cột nào sẽ thay đổi (chấm nhỏ: vừa, chấm lớn: mạnh).</li>
+        <li>Giữ 4 trụ cột <strong>Dân Tâm · Quân Lực · Ngân Khố · Chính Danh</strong> nằm trong khoảng <strong>1–99</strong>. Chạm <strong>0</strong> hoặc <strong>100</strong> sẽ kết thúc triều đại!</li>
+        <li>Vượt qua 4 kỷ nguyên đến năm <strong>1975</strong> để mở khóa kết cục chiến thắng <strong>Đất Nước Trọn Niềm Vui</strong>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script src="game_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

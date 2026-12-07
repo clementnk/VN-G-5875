@@ -1,70 +1,73 @@
-"""Chơi game.
+"""Điểm vào chính của VN-G-5875 (Reigns: Việt Nam 1858–1975).
 
 Chạy:
-  python -m game.play                 thế giới mở, seed ngẫu nhiên (có ván đang lưu thì hỏi chơi tiếp)
-  python -m game.play world 42        thế giới mở với seed 42 (cùng seed thì cùng thế giới)
-  python -m game.play ruins 5         bản đồ vẽ tay trong data/maps, seed xúc xắc 5
-  thêm --dev ở bất kỳ đâu             bật chế độ dev ngay từ đầu (nhân vật không chết)
-  thêm --new                          bỏ qua màn "chơi tiếp", bắt đầu ván mới (ván đang lưu vẫn giữ tới khi lưu đè)
-  --selftest                          kiểm tra nhanh bản đóng gói rồi thoát
-
-Game mở một cửa sổ (pygame): giao diện chữ kiểu game quản lý, mọi thao tác bằng chuột (xem game/ui/).
-Lưu/tải (xem save.py): Hệ thống → Lưu và thoát, hoặc đóng cửa sổ; lần chạy sau được hỏi chơi tiếp.
-Chết (Hardcore) thì file lưu bị xóa.
+  python -m game.play              mở cửa sổ game Reigns
+  python -m game.play 42           bắt đầu với seed 42
+  python -m game.play --new        bỏ qua ván lưu cũ, chơi ván mới
+  python -m game.play --selftest   kiểm tra nhanh bản đóng gói rồi thoát
 """
 
 from __future__ import annotations
 
 import sys
 
-WORLD = "world"
-
 
 def main(argv: list[str] | None = None) -> int:
     try:
         return _main(sys.argv[1:] if argv is None else argv)
-    except Exception as exc:                 # lỗi không lường trước: ghi crash log thay vì tắt im lặng
+    except Exception as exc:
         from game.crashlog import write_crashlog
         path = write_crashlog(exc)
         print(f"\nGame gặp lỗi và phải dừng: {type(exc).__name__}: {exc}")
         print(f"Đã ghi nhật ký lỗi: {path}" if path else "Không ghi được nhật ký lỗi.")
-        print("Ván của bạn vẫn còn ở lần lưu khi thoát game gần nhất.")
         return 1
 
 
 def selftest() -> int:
-    """Kiểm tra nhanh bản đóng gói: nạp dữ liệu, sinh thế giới, vẽ giao diện, đi sang khu khác,
-    lưu cạnh exe, tải lại, xoá."""
-    from game import __version__, areas, save
-    from game.data import load_game_data
-    from game.world import GameState
-    data = load_game_data()
-    state = GameState.new_world(data, 1, name="Test")
-    path = save.SAVE_DIR / "selftest.sav"
+    """Kiểm tra nhanh bản đóng gói: nạp bộ thẻ bài, vẽ mọi màn hình, lật thẻ, lưu & tải lại."""
+    from game import __version__
+    from game.paths import app_dir, frozen, save_dir
+    from game.reigns_data import load_reigns_data
+    from game.reigns_engine import ReignsState
+    from game.ui.reigns_app import ReignsApp
+
+    data = load_reigns_data()
+    state = ReignsState(data, seed=42)
+    tmp_save = save_dir() / "selftest_reigns.json"
     ok_ui = True
     try:
-        from game.ui.app import App
-        app = App(state, save_path=path, headless=True, size=(1280, 760))
+        app = ReignsApp(state=state, data=data, save_path=tmp_save, headless=True, size=(1120, 760), start_screen="title")
         app.frame()
-        target = next(a for a in areas.areas(state) if not a.blocked and a.index != areas.current(state).index)
-        areas.enter(state, target.index)
-        for view in ("bag", "camp", "world", "map", "system"):
-            app.go(view)
+        app.view = "play"
+        app.frame()
+        app.trigger_swipe("left")
+        for _ in range(15):
+            app.update(0.04)
             app.frame()
+        app.open_overlay("chronicle")
+        app.frame()
+        app.open_overlay("settings")
+        app.frame()
         app.pg.quit()
-    except Exception as e:                    # thiếu pygame hay phông chữ trong bản exe
-        print(f"giao diện lỗi: {type(e).__name__}: {e}")
+    except Exception as exc:
+        print(f"giao diện lỗi: {type(exc).__name__}: {exc}")
         ok_ui = False
-    save.save_game(state, path)
-    back = save.load_game(path, data)
-    save.delete_save(path)
-    ok = back.player.pos == state.player.pos and back.turn == state.turn
-    good = ok and ok_ui
-    msg = (f"selftest {'OK' if good else 'LỖI'} (phiên bản {__version__}): lưu tại {path}, "
-           f"{len(data.items)} vật phẩm, vùng {state.region['name']}, giao diện {'OK' if ok_ui else 'LỖI'}")
+
+    state.save(tmp_save)
+    loaded = ReignsState.load(tmp_save, data)
+    try:
+        tmp_save.unlink(missing_ok=True)
+    except OSError:
+        pass
+    ok_save = loaded is not None and loaded.turn == state.turn and loaded.year == state.year
+    good = ok_ui and ok_save and len(data.cards) >= 50
+    msg = (
+        f"selftest {'OK' if good else 'LỖI'} (phiên bản {__version__}): "
+        f"{len(data.cards)} thẻ bài, {len(data.eras)} kỷ nguyên, "
+        f"{len(data.endings)} kết cục, giao diện {'OK' if ok_ui else 'LỖI'}"
+    )
     print(msg)
-    from game.paths import app_dir, frozen
-    if frozen():                              # bản exe không có cửa sổ dòng lệnh: ghi ra file cạnh exe
+    if frozen():
         try:
             (app_dir() / "selftest.txt").write_text(msg + "\n", encoding="utf-8")
         except OSError:
@@ -75,44 +78,29 @@ def selftest() -> int:
 def _main(argv: list[str]) -> int:
     if "--selftest" in argv:
         return selftest()
-    dev = "--dev" in argv
-    new = "--new" in argv
+    new_game = "--new" in argv
     args = [a for a in argv if not a.startswith("--")]
-    map_id = args[0] if args else WORLD
-    seed = int(args[1]) if len(args) > 1 else None
+    seed = int(args[0]) if args and args[0].isdigit() else None
+
     from game import crashlog
-    from game.data import load_game_data
-    from game.ui.app import App
-    data = load_game_data()
-    state = None
-    if map_id != WORLD:                      # bản đồ vẽ tay: vào thẳng, không tạo nhân vật
-        import random
-        from game.world import GameState
-        state = GameState.load(data, map_id, random.Random(seed))
-    app = App(state, dev=dev, data=data, new=new)
-    if state is None and seed is not None and app.start is not None:
-        app.start.seed = seed
+    from game.reigns_data import load_reigns_data
+    from game.reigns_engine import ReignsState
+    from game.ui.reigns_app import ReignsApp
+
+    data = load_reigns_data()
+    init_state = ReignsState(data, seed=seed) if (new_game or seed is not None) else None
+    app = ReignsApp(
+        state=init_state,
+        data=data,
+        start_screen="play" if init_state is not None else "title",
+    )
     try:
-        result = app.run()
+        app.run()
     except KeyboardInterrupt:
-        st = app.state
-        if st is not None and not st.game_over:
-            st.save_path = app.try_save()
-        result = st
+        app.state.save(app.save_path)
     finally:
         app.pg.quit()
-    crashlog.CURRENT_STATE = None
-    if result is None:
-        print("Đã thoát.")
-        return 0
-    if not result.player.active:
-        print(f"{result.player.character.name} đã chết: {result.death_cause or 'không rõ'}.")
-    if getattr(result, "save_path", ""):
-        print(f"Đã lưu ván: {result.save_path} (chạy lại game để chơi tiếp)")
-    if getattr(result, "morgue_path", ""):
-        print(f"Bia mộ: {result.morgue_path}")
-    if result.world:
-        print(f"Seed thế giới: {result.world.seed} (chơi lại: python -m game.play world {result.world.seed})")
+        crashlog.CURRENT_STATE = None
     return 0
 
 

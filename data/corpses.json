@@ -1,6 +1,0 @@
-[
-  {"tag": "critter", "name": "xác thú", "drops": [{"id": "thit_song", "qty": [1, 2], "chance": 1.0}, {"id": "da_thu", "qty": [1, 1], "chance": 0.7}, {"id": "xuong", "qty": [1, 2], "chance": 0.6}, {"id": "rang_nanh", "qty": [1, 2], "chance": 0.5}]},
-  {"tag": "irradiated", "name": "xác nhiễm lam chướng", "drops": [{"id": "mat_tran", "qty": [1, 1], "chance": 0.6}]},
-  {"tag": "human", "name": "xác người", "drops": [{"id": "vai_vun", "qty": [1, 2], "chance": 0.8}, {"id": "thuoc_sung", "qty": [1, 2], "chance": 0.6, "weapon_category": "ballistic"}, {"id": "lo_xo", "qty": [1, 1], "chance": 0.3, "weapon_category": "ballistic"}, {"id": "nhua_cay", "qty": [1, 1], "chance": 0.2}, {"id": "vo_dan", "qty": [1, 2], "chance": 0.3, "weapon_category": "ballistic"}]},
-  {"tag": "leader", "name": "xác thủ lĩnh", "drops": [{"id": "thuoc_sung", "qty": [2, 3], "chance": 1.0}, {"id": "diem_tieu", "qty": [1, 1], "chance": 0.5}]}
-]

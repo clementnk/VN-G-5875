@@ -1,10 +1,4 @@
-"""Nơi game ghi file của người chơi (ván lưu, bia mộ).
-
-Chạy từ mã nguồn: trong thư mục repo (`saves/`, `morgue/`). Chạy bản exe
-portable (đóng gói bằng PyInstaller, `sys.frozen`): ngay cạnh file exe, để cả
-thư mục mang đi đâu cũng chơi tiếp được. Dữ liệu chỉ đọc (data/, schemas) thì
-PyInstaller giải nén vào thư mục tạm, không liên quan tới đây.
-"""
+"""Đường dẫn lưu dữ liệu người chơi và tài nguyên chỉ đọc (chạy từ mã nguồn hoặc bản exe portable)."""
 
 from __future__ import annotations
 
@@ -24,19 +18,23 @@ def app_dir() -> Path:
 
 
 def save_dir() -> Path:
-    """Bản exe: file lưu nằm ngay cạnh exe. Mã nguồn: thư mục saves/ trong repo."""
+    """Bản exe: lưu cạnh exe. Mã nguồn: lưu trong thư mục saves/ của repo."""
     return app_dir() if frozen() else REPO_DIR / "saves"
 
 
-def morgue_dir() -> Path:
-    return app_dir() / "morgue"
+def data_dir() -> Path:
+    """Thư mục dữ liệu JSON chỉ đọc."""
+    return REPO_DIR / "data"
 
 
 def assets_dir() -> Path:
-    """Thư mục tài nguyên chỉ đọc (ảnh pixel art...): đi cùng mã nguồn / giải nén bởi PyInstaller."""
+    """Thư mục hình ảnh chỉ đọc."""
     return REPO_DIR / "assets"
 
 
+def save_file_path() -> Path:
+    return save_dir() / "reigns_save.json"
+
+
 def settings_path() -> Path:
-    """File cấu hình đồ họa / FPS của người chơi (cạnh exe hoặc trong saves/)."""
     return save_dir() / "settings.json"

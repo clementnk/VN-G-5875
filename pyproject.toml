@@ -1,9 +1,9 @@
 [project]
-name = "wasteland-ascii"
-version = "3.7.0"
-description = "Game RPG pixel đi ngang kiểu Kingdom Two Crowns + quản lý, bối cảnh Việt Nam 1858–1975, luật xúc xắc Year Zero Engine"
+name = "vn-g-5875"
+version = "4.0.0"
+description = "Game thẻ bài lựa chọn phong cách Reigns, bối cảnh lịch sử Việt Nam 1858–1975"
 requires-python = ">=3.11"
-dependencies = ["jsonschema>=4.20", "pygame-ce>=2.5"]
+dependencies = ["pygame-ce>=2.5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -13,4 +13,3 @@ include = ["game*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: test mô phỏng nhiều lần, chạy lâu hơn", "daily_events: bật sự kiện ngẫu nhiên mỗi ngày trong test"]
