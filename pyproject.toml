@@ -1,6 +1,6 @@
 [project]
 name = "vn-g-5875"
-version = "4.0.0"
+version = "4.1.0"
 description = "Game thẻ bài lựa chọn phong cách Reigns, bối cảnh lịch sử Việt Nam 1858–1975"
 requires-python = ">=3.11"
 dependencies = ["pygame-ce>=2.5"]

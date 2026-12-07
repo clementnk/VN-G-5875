@@ -1,20 +1,20 @@
 :root {
-  --bg: #1c1614;
-  --panel: rgba(42, 33, 29, 0.92);
-  --card: #f8f1e2;
-  --card-edge: #d6c6a8;
-  --gold: #d8ac54;
-  --gold-soft: rgba(186, 146, 76, 0.65);
-  --ink: #2c211a;
-  --ink-muted: #6c5c4e;
-  --text: #f6eee0;
-  --text-muted: #c4b6a4;
-  --good: #6cc686;
-  --bad: #e0665c;
-  --choice-l: #386256;
-  --choice-r: #92443a;
-  --btn-bg: #3a2e28;
-  --btn-hover: #4e3e34;
+  --bg: #171514;
+  --panel: rgba(31, 27, 25, 0.93);
+  --card: #efe4ce;
+  --card-edge: #bba686;
+  --gold: #d6a44e;
+  --gold-soft: rgba(204, 156, 78, 0.58);
+  --ink: #221a16;
+  --ink-muted: #625244;
+  --text: #f3ead8;
+  --text-muted: #bfb09a;
+  --good: #68ba84;
+  --bad: #cf574b;
+  --choice-l: #2b5954;
+  --choice-r: #8d372e;
+  --btn-bg: #2f2824;
+  --btn-hover: #423730;
 }
 
 * {
@@ -410,25 +410,31 @@ body {
   position: absolute;
   width: min(74vw, 276px);
   height: min(100%, 318px);
-  border-radius: 18px;
-  background: #2f231d;
+  border-radius: 12px;
+  background: #241e1b;
   border: 1.5px solid var(--gold-soft);
-  transform: translate(6px, 7px);
+  transform: translate(7px, 8px) rotate(1.4deg);
 }
 
 .swipe-card {
   position: relative;
   width: min(74vw, 276px);
   height: min(100%, 318px);
-  background: var(--card);
-  border: 3px solid var(--gold);
-  border-radius: 18px;
-  padding: 12px;
+  background:
+    linear-gradient(145deg, rgba(255, 250, 238, 0.42) 0%, rgba(182, 148, 102, 0.14) 55%, rgba(62, 42, 30, 0.14) 100%),
+    var(--card);
+  border: 2.5px solid #2b211c;
+  outline: 2px solid var(--gold);
+  outline-offset: -6px;
+  border-radius: 10px;
+  padding: 13px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, 0.6),
+    inset 0 0 28px rgba(84, 58, 36, 0.22);
   cursor: grab;
   will-change: transform;
   touch-action: none;
@@ -453,34 +459,39 @@ body {
 
 .card-choice-banner {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: 12px;
+  left: 12px;
+  right: 12px;
   z-index: 3;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 4px;
+  border-left: 4px solid var(--gold);
   text-align: center;
   font-size: 13.5px;
   font-weight: 800;
+  letter-spacing: 0.3px;
   color: var(--text);
   opacity: 0;
   pointer-events: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
   transition: opacity 0.12s ease;
 }
 
-.card-choice-banner.left { background: rgba(56, 98, 86, 0.94); }
-.card-choice-banner.right { background: rgba(146, 68, 58, 0.94); }
+.card-choice-banner.left { background: rgba(43, 89, 84, 0.95); }
+.card-choice-banner.right { background: rgba(141, 55, 46, 0.95); }
 
 .card-portrait {
   width: 100%;
   flex: 1;
   min-height: 0;
-  border-radius: 12px;
+  border-radius: 4px;
   overflow: hidden;
-  border: 2px solid var(--card-edge);
+  border: 2px solid #2b211c;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
+  background: #1b1715;
 }
 
 .card-portrait svg {
@@ -490,22 +501,29 @@ body {
 }
 
 .card-meta {
+  width: 100%;
   padding-top: 8px;
   text-align: center;
+  border-top: 1px solid rgba(43, 33, 28, 0.22);
+  margin-top: 6px;
 }
 
 .card-speaker {
-  font-size: 17px;
-  font-weight: 800;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--ink);
-  line-height: 1.2;
+  letter-spacing: 0.3px;
+  line-height: 1.18;
 }
 
 .card-role {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
   color: var(--ink-muted);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 /* 2 nút lựa chọn lớn vừa ngón cái */

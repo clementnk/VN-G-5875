@@ -592,25 +592,26 @@ class ReignsApp:
         pg.draw.rect(self.screen, (46, 34, 28), deck_rect.move(6, 7), border_radius=16)
         pg.draw.rect(self.screen, COLORS["gold_soft"], deck_rect.move(6, 7), width=1, border_radius=16)
 
-        # Vẽ thẻ bài hiện tại lên Surface riêng để xoay mượt khi kéo trái/phải
+        # Vẽ thẻ bài hiện tại theo khung tranh sơn dầu kiểu Disco Elysium
         card_surf = pg.Surface((card_w, card_h), pg.SRCALPHA)
-        pg.draw.rect(card_surf, COLORS["card"], (0, 0, card_w, card_h), border_radius=16)
-        pg.draw.rect(card_surf, COLORS["gold"], (0, 0, card_w, card_h), width=3, border_radius=16)
-        pg.draw.rect(card_surf, COLORS["card_edge"], (7, 7, card_w - 14, card_h - 14), width=1, border_radius=12)
+        pg.draw.rect(card_surf, COLORS["card"], (0, 0, card_w, card_h), border_radius=10)
+        pg.draw.rect(card_surf, (43, 33, 28), (0, 0, card_w, card_h), width=3, border_radius=10)
+        pg.draw.rect(card_surf, COLORS["gold"], (6, 6, card_w - 12, card_h - 12), width=2, border_radius=6)
 
-        # Khung chân dung nhân vật
-        p_size = min(card_w - 36, card_h - 94)
+        # Khung chân dung sơn dầu trừu tượng
+        p_size = min(card_w - 34, card_h - 92)
         p_surf = self.portraits.get(card.portrait, p_size)
         px = (card_w - p_size) // 2
-        py = 18
-        pg.draw.rect(card_surf, COLORS["card_edge"], (px - 3, py - 3, p_size + 6, p_size + 6), border_radius=12)
+        py = 16
+        pg.draw.rect(card_surf, (38, 28, 24), (px - 3, py - 3, p_size + 6, p_size + 6), border_radius=4)
         card_surf.blit(p_surf, (px, py))
 
-        # Bảng tên & chức danh nhân vật phía dưới chân dung
+        # Đường kẻ phân tách & bảng tên phong cách gallery
+        pg.draw.line(card_surf, (186, 166, 134), (18, py + p_size + 8), (card_w - 18, py + p_size + 8), 1)
         sp_s = self.fonts.render(card.speaker, 19, COLORS["ink"], bold=True)
-        card_surf.blit(sp_s, (card_w // 2 - sp_s.get_width() // 2, py + p_size + 12))
-        rl_s = self.fonts.render(card.role, 13, COLORS["ink_muted"], bold=True)
-        card_surf.blit(rl_s, (card_w // 2 - rl_s.get_width() // 2, py + p_size + 38))
+        card_surf.blit(sp_s, (card_w // 2 - sp_s.get_width() // 2, py + p_size + 13))
+        rl_s = self.fonts.render(card.role.upper(), 11, COLORS["ink_muted"], bold=True)
+        card_surf.blit(rl_s, (card_w // 2 - rl_s.get_width() // 2, py + p_size + 39))
 
         # Dải ruy-băng xem trước lựa chọn ngay trên đầu thẻ bài khi nghiêng trái / phải!
         preview_side = self._active_preview_side()
