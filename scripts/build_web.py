@@ -19,10 +19,14 @@ def build_web() -> Path:
     assets_out = docs / "assets"
     assets_out.mkdir(parents=True, exist_ok=True)
 
-    # 1. Sao chép 5 ảnh nền lịch sử sang docs/assets/
+    # 1. Sao chép ảnh nền lịch sử & bộ 14 chân dung Studio Ghibli sang docs/assets/
     src_assets = ROOT / "assets" / "pixel"
     for png in src_assets.glob("*.png"):
         shutil.copy2(png, assets_out / png.name)
+    portraits_out = assets_out / "portraits"
+    portraits_out.mkdir(parents=True, exist_ok=True)
+    for jpg in (ROOT / "assets" / "portraits").glob("*.jpg"):
+        shutil.copy2(jpg, portraits_out / jpg.name)
 
     # 2. Xuất toàn bộ dữ liệu Reigns (kỷ nguyên, 4 trụ cột, 9 kết cục, 65 thẻ bài) sang docs/game_data.json
     data = load_reigns_data()
